@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+### Security
+
+- Update the workspace Terser dependency from 5.51.2 to 5.51.4 to fix CVE-2026-140012 (GHSA-6jpm-p5cq-9q44), which could include original source content in output source maps despite `includeSources: false`. The full workspace dependency audit reports no known vulnerabilities. Terser is build/test tooling and is not a runtime dependency shipped by Smolter; applications using their own Terser installation must update it separately.
+
 ## 0.6.0
 
 ### Routing and production builds
