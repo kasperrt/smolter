@@ -1,7 +1,8 @@
 import { safeWrapAsync } from "@smolter/core";
 import { namespace } from "@smolter/core/namespace";
+import { resolveTree } from "@smolter/core/resolve";
 import { serializeData } from "@smolter/core/serialize";
-import { escapeHydrationObject } from "./deferred-hydration.ts";
+import { literalTag } from "./deferred-hydration.ts";
 
 const encoder = new TextEncoder();
 
@@ -20,21 +21,7 @@ export async function resolveHydration(value: unknown): Promise<unknown> {
       },
     };
   }
-  if (Array.isArray(value)) return Promise.all(value.map(resolveHydration));
-  if (
-    value &&
-    typeof value === "object" &&
-    Object.getPrototypeOf(value) === Object.prototype
-  ) {
-    const entries = await Promise.all(
-      Object.entries(value).map(
-        async ([key, field]) =>
-          [key, await resolveHydration(field)] as [string, unknown],
-      ),
-    );
-    return escapeHydrationObject(entries);
-  }
-  return value;
+  return resolveTree(value, resolveHydration, literalTag);
 }
 
 export interface StreamDocumentOptions {

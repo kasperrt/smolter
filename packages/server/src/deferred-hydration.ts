@@ -12,9 +12,12 @@ const queue = `window.__${namespace}Deferred`;
 const push = `(Array.isArray(${queue})?${queue}:${queue}=[]).push`;
 
 /** Escape plain user objects whose single key matches an internal hydration sentinel. */
-export function escapeHydrationObject(entries: [string, unknown][]): unknown {
-  if (entries.length === 1 && hydrationSentinel.test(entries[0][0]))
-    return { [`__${namespace}Literal`]: entries[0] };
+export function literalTag(key: string) {
+  if (hydrationSentinel.test(key)) return `__${namespace}Literal`;
+}
+function escapeHydrationObject(entries: [string, unknown][]): unknown {
+  const tag = entries.length === 1 && literalTag(entries[0][0]);
+  if (tag) return { [tag]: entries[0] };
   return Object.fromEntries(entries);
 }
 

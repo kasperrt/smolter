@@ -190,3 +190,30 @@ it("escapes plain user objects whose key collides with hydration sentinels", asy
     real: "actual",
   });
 });
+
+it("preserves field promises inside literal sentinels and dangerous own keys", async () => {
+  const value = {
+    ["__proto__"]: Promise.resolve({ __smolterPending: Promise.resolve(1) }),
+    literal: {
+      __smolterLiteral: Promise.resolve({ __smolterUndefined: true }),
+    },
+    rejected: { __smolterRejected: Promise.reject(Error("timeout")) },
+  };
+  const snapshot = await resolveHydration(value);
+  expect(snapshot).toEqual({
+    ["__proto__"]: { __smolterLiteral: ["__smolterPending", 1] },
+    literal: {
+      __smolterLiteral: [
+        "__smolterLiteral",
+        { __smolterLiteral: ["__smolterUndefined", true] },
+      ],
+    },
+    rejected: {
+      __smolterLiteral: [
+        "__smolterRejected",
+        { __smolterRejected: { message: "timeout" } },
+      ],
+    },
+  });
+  expect(Object.getPrototypeOf(snapshot)).toBe(Object.prototype);
+});

@@ -1571,7 +1571,7 @@
         "summary": ""
       }
     ],
-    "source": "packages/react/src/route-types.ts"
+    "source": "packages/client/src/mount.ts"
   },
   {
     "slug": "HandleDataRequestFunction",
@@ -1746,7 +1746,7 @@
         "summary": "Route discovery from virtual:smolter/routes; protected deep links are discovered before hydration."
       }
     ],
-    "source": "packages/react/src/client.tsx"
+    "source": "packages/client/src/mount.ts"
   },
   {
     "slug": "serverRoute",

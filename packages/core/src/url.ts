@@ -1,10 +1,12 @@
 /** Resolve an internal URL; external links remain the browser's responsibility. */
 export function internalURL(base: string, href = base): URL | undefined {
-  if (!URL.canParse(base) || !URL.canParse(href, base)) return;
-  const origin = new URL(base);
-  const url = new URL(href, origin);
-  if (url.origin === origin.origin && url.protocol === origin.protocol)
-    return url;
+  if (!URL.canParse(href, base)) return;
+  const url = new URL(href, base);
+  if (sameOrigin(url, new URL(base))) return url;
+}
+
+export function sameOrigin(left: URL, right: URL) {
+  return left.origin === right.origin && left.protocol === right.protocol;
 }
 
 /** Match a location against an anchor's origin and path, optionally including descendants. */
@@ -16,8 +18,7 @@ export function matchesLocation(
   const path = destination.pathname;
   return (
     !!location &&
-    location.origin === destination.origin &&
-    location.protocol === destination.protocol &&
+    sameOrigin(location, destination) &&
     (location.pathname === path ||
       (!end && path !== "/" && location.pathname.startsWith(`${path}/`)))
   );

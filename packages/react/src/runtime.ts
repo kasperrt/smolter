@@ -1,4 +1,4 @@
-// @deno-types="npm:@types/react@19.3.0"
+// @deno-types="npm:@types/react@19.3.4"
 export type {
   AnchorHTMLAttributes,
   ComponentType,

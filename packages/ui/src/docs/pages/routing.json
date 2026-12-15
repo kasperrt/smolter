@@ -16,7 +16,7 @@
     },
     {
       "title": "Enable the plugin",
-      "body": "Install Vite 8 or newer. Import the generated route table from the virtual module. Re-export server handlers from separate files so server implementation code can be excluded from browser builds.",
+      "body": "Use Vite 8.3.7 or later. On the 8.1 and 8.2 release lines, use at least 8.1.7 and 8.2.6 respectively. Import the generated route table from the virtual module. Re-export server handlers from separate files so server implementation code can be excluded from browser builds.",
       "code": "import { defineConfig } from \"vite\";\nimport { fileRouter } from \"@kasperrt/smolter/react/vite\";\n\nexport default defineConfig({\n  plugins: [fileRouter({ directory: \"src/routes\" })],\n});\n\n// main.ts\nimport routes from \"virtual:smolter/routes\";"
     },
     {

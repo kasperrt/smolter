@@ -53,6 +53,11 @@ export function createRouter(
     for (const listener of listeners) listener();
   };
   const pop = () => update(new URL(location.href));
+  const stop = () => {
+    if (!browser) return;
+    removeEventListener("popstate", pop);
+    removeEventListener("hashchange", pop);
+  };
   return {
     routes,
     getSnapshot: () => snapshot,
@@ -69,10 +74,7 @@ export function createRouter(
         pop();
       }
       return () => {
-        if (!--users && browser) {
-          removeEventListener("popstate", pop);
-          removeEventListener("hashchange", pop);
-        }
+        if (!--users) stop();
       };
     },
     async navigate(href: string, operation?: NavigateOptions) {
@@ -88,10 +90,7 @@ export function createRouter(
     },
     dispose() {
       listeners.clear();
-      if (browser) {
-        removeEventListener("popstate", pop);
-        removeEventListener("hashchange", pop);
-      }
+      stop();
     },
   };
 }

@@ -18,6 +18,7 @@ interface Entry {
 export function dataPrefetch(
   routes: readonly Route[],
   current: () => string,
+  lookup = matchRoutes,
 ): DataPrefetch {
   const entries = new Map<string, Entry>();
   let mutations = 0;
@@ -34,7 +35,7 @@ export function dataPrefetch(
     load(href: string): Promise<Result> {
       if (mutations) return Promise.resolve({});
       const url = internalURL(current(), href);
-      const match = url && matchRoutes(routes, url.pathname);
+      const match = url && lookup(routes, url.pathname);
       if (!match || !url) return Promise.resolve({});
       const key = keyFor(url);
       const existing = entries.get(key);

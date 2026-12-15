@@ -39,6 +39,15 @@ export function createDataRouter(
   routes: readonly Route[],
   options: RouterOptions = {},
 ): Router {
+  return createRouterEngine(routes, options, matchRoutes);
+}
+
+// Server requests use the same engine, with request-local handler binding.
+export function createRouterEngine(
+  routes: readonly Route[],
+  options: RouterOptions,
+  lookup: typeof matchRoutes,
+): Router {
   const browser = options.browser && typeof window !== "undefined";
   const hydrated = options.hydrationData?.state === "idle";
   const initial: Snapshot = {
@@ -54,7 +63,7 @@ export function createDataRouter(
   };
   const prefetched =
     typeof dataPrefetch === "function"
-      ? dataPrefetch(routes, () => main.getSnapshot().url)
+      ? dataPrefetch(routes, () => main.getSnapshot().url, lookup)
       : undefined;
   // Discovery code arrives with the discover option and adds authorized routes to
   // this router's array. Vite builds without routeDiscovery fold this to undefined.
@@ -132,7 +141,7 @@ export function createDataRouter(
         await discovery.load(url, navigation === true);
         if (signal.aborted) return {};
       }
-      const match = url && matchRoutes(routes, url.pathname);
+      const match = url && lookup(routes, url.pathname);
       const commit = () => {
         if (local || !url) return;
         const changed = snapshot.url !== url.href;
@@ -205,56 +214,42 @@ export function createDataRouter(
       if (signal.aborted) return result;
       const redirectTo =
         result.data instanceof Response && result.data.headers.get("Location");
-      if (redirectTo && redirects) {
+      if (redirectTo && !redirects) result.error = Error("Redirect loop");
+      const redirect = redirectTo && redirects;
+      const mutation = body && !result.error;
+      if (!redirect) {
+        if (!body && !result.error) loadedURL = url!.href;
+        if (mutation) commit();
+        emit(mutation ? "loading" : "idle", {
+          [body && !local ? "actionData" : "data"]: result.data,
+          error: result.error,
+          loaded: body ? snapshot.loaded : !result.error,
+        });
+      }
+      if (redirect || mutation) {
         const { error } = await safeWrapAsync(async () => {
-          if (signal.aborted) return;
-          await main.load(
-            new URL(redirectTo, url!).href,
-            undefined,
-            { replace: true },
-            true,
-            redirects - 1,
-          );
-          if (body) {
-            // The destination loader just ran. Refresh root data and other fetchers
-            // without loading that page twice or replaying the mutation.
-            await refresh(
-              "action",
-              {
-                formMethod: method,
-                formAction: url!.href,
-                formData: body,
-                actionResult: result.data,
-              },
+          if (redirect) {
+            if (signal.aborted) return;
+            await main.load(
+              new URL(redirectTo, url!).href,
               undefined,
-              main,
+              { replace: true },
+              true,
+              redirects - 1,
             );
           }
-        });
-        if (!signal.aborted) {
-          submission = undefined;
-          emit("idle");
-        }
-        if (error) throw error.cause ?? error;
-        return result;
-      }
-      if (redirectTo) result.error = Error("Redirect loop");
-      if (!body && !result.error) loadedURL = url!.href;
-      if (body && !result.error) commit();
-      emit(body && !result.error ? "loading" : "idle", {
-        [body && !local ? "actionData" : "data"]: result.data,
-        error: result.error,
-        loaded: body ? snapshot.loaded : !result.error,
-      });
-      if (body && !result.error) {
-        const { error } = await safeWrapAsync(() =>
-          router.revalidate("action", {
+          if (!body) return;
+          const details = {
             formMethod: method,
             formAction: url!.href,
             formData: body,
             actionResult: result.data,
-          }),
-        );
+          };
+          // After a redirect the destination loader just ran. Only refresh
+          // root data and other fetchers, without replaying the mutation.
+          if (redirect) return refresh("action", details, undefined, main);
+          return router.revalidate("action", details);
+        });
         if (!signal.aborted) {
           submission = undefined;
           emit("idle");
@@ -272,7 +267,7 @@ export function createDataRouter(
       ) => {
         if (local && (!loadedURL || submission)) return;
         const url = new URL(local ? loadedURL! : main.getSnapshot().url);
-        const route = matchRoutes(routes, url.pathname)?.route;
+        const route = lookup(routes, url.pathname)?.route;
         // Targets are strings, so an absent route ID cannot match one.
         if (
           !route ||
@@ -363,15 +358,10 @@ export function createDataRouter(
         revalidators.delete(task);
       };
     },
-    prefetch(href) {
-      return typeof dataPrefetch === "function"
-        ? prefetched!.load(href)
-        : Promise.resolve({
-            error: new Error(
-              "Prefetch excluded from this build. Use router.prefetch or prefetchData.",
-            ),
-          });
-    },
+    prefetch:
+      typeof dataPrefetch === "function"
+        ? prefetched!.load
+        : async () => ({ error: Error("Prefetch excluded from this build") }),
     createFetcher() {
       return channel({ state: "idle" }, true);
     },

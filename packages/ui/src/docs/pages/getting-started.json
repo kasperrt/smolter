@@ -10,9 +10,9 @@
       "code": "pnpm add @kasperrt/smolter react react-dom\n# Or: pnpm add @kasperrt/smolter preact\n# With Smolter’s Vite plugin:\npnpm add -D vite typescript"
     },
     {
-      "title": "Try 0.6.0-alpha.1",
-      "body": "Once published, install the exact alpha version to try custom transport names and the updated hydration runtime. Use the matching browser and server builds when changing the namespace.",
-      "code": "pnpm add @kasperrt/smolter@0.6.0-alpha.1",
+      "title": "Update an existing Vite app",
+      "body": "Update the development server in the application that runs it. Smolter uses Vite as an optional peer. Deploy matching browser and server builds together for SSR.",
+      "code": "pnpm add @kasperrt/smolter@0.6.2\npnpm add -D vite@latest",
       "links": [
         {
           "href": "/docs/namespace",

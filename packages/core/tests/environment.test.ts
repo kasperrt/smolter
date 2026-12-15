@@ -70,6 +70,7 @@ it("rejects same-origin blob URLs and malformed URLs as internal routes", () => 
     internalURL("https://app.example/", "http://[invalid"),
   ).toBeUndefined();
   expect(internalURL("not-a-url", "/tasks")).toBeUndefined();
+  expect(internalURL("not-a-url", "https://app.example/")).toBeUndefined();
   expect(
     matchesLocation(
       new URL("https://app.example/tasks"),

@@ -45,6 +45,8 @@ it.for(["react", "preact"] as const)(
       export function clientLoader() { return { label, optional: () => import("../../optional.ts") }; }
       export default function Home() { return label; }
       export function viewTransition(commit) { console.log("PAGE_TRANSITION"); commit(); }
+      export class UnusedClass { value = "UNUSED_ROUTE_CLASS"; }
+      export const { unused } = { unused: "UNUSED_ROUTE_BINDING" };
       export function unusedDiagnostic() { return "UNUSED_ROUTE_DIAGNOSTIC".repeat(1000); }
     `,
       "src/routes/robots[.]txt.ts": `
@@ -155,8 +157,9 @@ it.for(["react", "preact"] as const)(
     expect(entry?.dynamicImports).toHaveLength(3);
     expect(entry?.code).not.toContain("/not-the-filename");
     expect(entry?.code).not.toContain("/not-the-transport");
+    expect(chunks.flatMap((chunk) => chunk.exports)).not.toContain("unused");
     expect(chunks.map((chunk) => chunk.code).join("\n")).not.toMatch(
-      /SERVER_ONLY|node:fs|UNUSED_ROUTE_DIAGNOSTIC/,
+      /SERVER_ONLY|node:fs|UNUSED_ROUTE_DIAGNOSTIC|UNUSED_ROUTE_CLASS/,
     );
   },
 );

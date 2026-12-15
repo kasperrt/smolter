@@ -103,42 +103,34 @@ export async function flatRoutes(
     }
     if (nested) {
       const leaves = new Set<string>();
+      const indexed = new Set(
+        routes.filter((route) => route.index).map((route) => route.parentId),
+      );
       for (const route of routes) {
-        if (
-          route.pathless ||
-          routes.some((child) => child.parentId === route.id && child.index)
-        )
-          continue;
+        if (route.pathless || indexed.has(route.id)) continue;
         const pattern = route.path.replace(/:[^/]+/g, ":");
         if (leaves.has(pattern))
           return new Error(`Conflicting nested route: ${route.path}`);
         leaves.add(pattern);
       }
     }
-    return routes.sort((a, b) => {
-      const left = a.path.split("/");
-      const right = b.path.split("/");
-      const rank = (part: string | undefined) =>
-        part === "*"
-          ? 0
-          : part?.startsWith(":")
-            ? 1
-            : part === undefined
-              ? 2
-              : 3;
-      for (
-        let index = 0;
-        index < Math.max(left.length, right.length);
-        index++
-      ) {
-        const difference = rank(right[index]) - rank(left[index]);
-        if (difference) return difference;
-      }
-      return (
+    // Compute specificity once per file. The end marker ranks below literals
+    // and above parameters and splats. Keep the root's empty literal segment.
+    const rank = new Map(
+      routes.map(({ path }) => [
+        path,
+        path
+          .split("/")
+          .map((part) => (part === "*" ? 0 : part.startsWith(":") ? 1 : 3))
+          .join("") + "2",
+      ]),
+    );
+    return routes.sort(
+      (a, b) =>
+        rank.get(b.path)!.localeCompare(rank.get(a.path)!) ||
         a.path.localeCompare(b.path) ||
-        Number(b.index ?? false) - Number(a.index ?? false)
-      );
-    });
+        Number(b.index ?? false) - Number(a.index ?? false),
+    );
   });
   return result.error ?? result.data!;
 }

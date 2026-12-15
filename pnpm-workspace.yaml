@@ -6,48 +6,83 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: true
+overrides:
+  # Extend only the tested React plugin's compiler range for the two examples.
+  "@vitejs/plugin-react@6.3.1>oxc-transform-react:peer": ">=0.152.0 <0.157.0 || 0.163.0"
 catalog:
-  "@biomejs/biome": 2.6.8
-  "@playwright/test": 1.65.1
-  "@types/node": 26.6.6
-  "@types/react": 19.3.0
+  "@biomejs/biome": 2.6.11
+  "@playwright/test": 1.66.0
+  "@types/node": 26.6.12
+  "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
-  "@vitejs/plugin-react": 6.3.0
-  "@vitest/browser-playwright": 5.1.1
-  "@vitest/coverage-v8": 5.1.1
+  "@vitejs/plugin-react": 6.3.1
+  "@vitest/browser-playwright": 5.1.2
+  "@vitest/coverage-v8": 5.1.2
   esbuild: 0.28.2
-  oxc-transform-react: 0.156.0
-  preact: 11.2.0
-  preact-render-to-string: 6.8.3
+  oxc-transform-react: 0.163.0
+  preact: 11.3.0
+  preact-render-to-string: 6.8.4
   react: 19.3.1
   react-dom: 19.3.1
   terser: 5.51.4
   typescript: 7.0.2
-  vite: 8.3.8
-  vitest: 5.1.1
+  vite: 8.4.3
+  vitest: 5.1.2
+# Only these release versions may install before the seven-day cutoff.
 minimumReleaseAgeExclude:
-  - "@biomejs/biome@2.6.5"
-  - "@biomejs/cli-android-arm64@2.6.5"
-  - "@biomejs/cli-android-x64@2.6.5"
-  - "@biomejs/cli-darwin-arm64@2.6.5"
-  - "@biomejs/cli-darwin-x64@2.6.5"
-  - "@biomejs/cli-linux-arm64-musl@2.6.5"
-  - "@biomejs/cli-linux-arm64@2.6.5"
-  - "@biomejs/cli-linux-x64-musl@2.6.5"
-  - "@biomejs/cli-linux-x64@2.6.5"
-  - "@biomejs/cli-win32-arm64@2.6.5"
-  - "@biomejs/cli-win32-x64@2.6.5"
-  # Exact versions already validated in this lockfile before the seven-day policy.
-  - "@vitejs/plugin-react@6.2.1"
-  - "@vitest/browser-playwright@5.1.0"
-  - "@vitest/browser@5.1.0"
-  - "@vitest/coverage-v8@5.1.0"
-  - "@vitest/istanbul-lib-coverage@2.1.0"
-  - "@vitest/istanbul-lib-report@2.1.0"
-  - "@vitest/mocker@5.1.0"
-  - "@vitest/pretty-format@5.1.0"
-  - "@vitest/spy@5.1.0"
-  - "@vitest/ui@5.1.0"
-  - "@vitest/utils@5.1.0"
-  - "preact@11.1.1"
-  - "vitest@5.1.0"
+  - "@biomejs/biome@2.6.11"
+  - "@biomejs/cli-android-arm64@2.6.11"
+  - "@biomejs/cli-android-x64@2.6.11"
+  - "@biomejs/cli-darwin-arm64@2.6.11"
+  - "@biomejs/cli-darwin-x64@2.6.11"
+  - "@biomejs/cli-linux-arm64-musl@2.6.11"
+  - "@biomejs/cli-linux-arm64@2.6.11"
+  - "@biomejs/cli-linux-x64-musl@2.6.11"
+  - "@biomejs/cli-linux-x64@2.6.11"
+  - "@biomejs/cli-win32-arm64@2.6.11"
+  - "@biomejs/cli-win32-x64@2.6.11"
+  - "@oxc-transform-react/binding-android-arm-eabi@0.163.0"
+  - "@oxc-transform-react/binding-android-arm64@0.163.0"
+  - "@oxc-transform-react/binding-darwin-arm64@0.163.0"
+  - "@oxc-transform-react/binding-darwin-x64@0.163.0"
+  - "@oxc-transform-react/binding-freebsd-x64@0.163.0"
+  - "@oxc-transform-react/binding-linux-arm-gnueabihf@0.163.0"
+  - "@oxc-transform-react/binding-linux-arm-musleabihf@0.163.0"
+  - "@oxc-transform-react/binding-linux-arm64-gnu@0.163.0"
+  - "@oxc-transform-react/binding-linux-arm64-musl@0.163.0"
+  - "@oxc-transform-react/binding-linux-ppc64-gnu@0.163.0"
+  - "@oxc-transform-react/binding-linux-riscv64-gnu@0.163.0"
+  - "@oxc-transform-react/binding-linux-riscv64-musl@0.163.0"
+  - "@oxc-transform-react/binding-linux-s390x-gnu@0.163.0"
+  - "@oxc-transform-react/binding-linux-x64-gnu@0.163.0"
+  - "@oxc-transform-react/binding-linux-x64-musl@0.163.0"
+  - "@oxc-transform-react/binding-openharmony-arm64@0.163.0"
+  - "@oxc-transform-react/binding-win32-arm64-msvc@0.163.0"
+  - "@oxc-transform-react/binding-win32-ia32-msvc@0.163.0"
+  - "@oxc-transform-react/binding-win32-x64-msvc@0.163.0"
+  - "@playwright/test@1.66.0"
+  - "@pnpm/exe.android-arm64@12.29.0"
+  - "@pnpm/exe.android-x64@12.29.0"
+  - "@pnpm/exe.darwin-arm64@12.29.0"
+  - "@pnpm/exe.darwin-x64@12.29.0"
+  - "@pnpm/exe.freebsd-x64@12.29.0"
+  - "@pnpm/exe.linux-arm64-musl@12.29.0"
+  - "@pnpm/exe.linux-arm64@12.29.0"
+  - "@pnpm/exe.linux-loong64@12.29.0"
+  - "@pnpm/exe.linux-ppc64@12.29.0"
+  - "@pnpm/exe.linux-riscv64@12.29.0"
+  - "@pnpm/exe.linux-s390x@12.29.0"
+  - "@pnpm/exe.linux-x64-musl@12.29.0"
+  - "@pnpm/exe.linux-x64@12.29.0"
+  - "@pnpm/exe.netbsd-x64@12.29.0"
+  - "@pnpm/exe.win32-arm64@12.29.0"
+  - "@pnpm/exe.win32-x64@12.29.0"
+  - "@types/node@26.6.12"
+  - "@types/react@19.3.4"
+  - "oxc-transform-react@0.163.0"
+  - "playwright@1.66.0"
+  - "playwright-core@1.66.0"
+  - "pnpm@12.29.0"
+  - "postcss@8.5.35"
+  - "preact-render-to-string@6.8.4"
+  - "vite@8.4.3"

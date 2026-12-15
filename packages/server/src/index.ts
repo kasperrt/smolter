@@ -4,8 +4,6 @@
  */
 
 import {
-  createDataRouter,
-  type DataFunction,
   matchRoutes,
   type Route,
   type Router,
@@ -14,48 +12,14 @@ import {
 import { namespace } from "@smolter/core/namespace";
 import { privateResponse } from "./private-response.ts";
 import { requestPolicy } from "./request-policy.ts";
+import { requestRouter } from "./request-router.ts";
 
 /** Create one router per server request, await this, then render the provider. */
 export async function loadRouter(
   routes: readonly Route[],
   input: string | Request,
 ): Promise<Router> {
-  const url = typeof input === "string" ? input : input.url;
-  const wrap = (handler?: DataFunction): DataFunction | undefined => {
-    if (!handler || typeof input === "string") return handler;
-    return (args) => {
-      const signal = AbortSignal.any([input.signal, args.signal]);
-      const request = new Request(args.request, { signal });
-      input.headers.forEach((value, name) => {
-        if (!request.headers.has(name)) request.headers.set(name, value);
-      });
-      return handler({ ...args, request, signal });
-    };
-  };
-  const serverRoutes = routes.map((route) => ({
-    ...route,
-    clientLoader: undefined,
-    clientAction: undefined,
-    loader: wrap(route.loader),
-    action: wrap(route.action),
-  }));
-  const router = createDataRouter(serverRoutes, { url });
-  await router.navigate(url);
-  const snapshot = router.getSnapshot();
-  if (
-    !snapshot.error &&
-    snapshot.data === undefined &&
-    routes.some(
-      (route) =>
-        route.path === snapshot.path && route.clientLoader && !route.loader,
-    )
-  ) {
-    return createDataRouter(serverRoutes, {
-      url,
-      hydrationData: { ...snapshot, loaded: false, state: "loading" },
-    });
-  }
-  return router;
+  return requestRouter(routes, input);
 }
 export { serialize } from "@smolter/core";
 

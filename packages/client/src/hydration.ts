@@ -62,13 +62,7 @@ export function readHydration(json: string, timeout = 8_000) {
     const field = record[tag];
     if (tag === literalTag && Array.isArray(field)) {
       const [name, inner] = field;
-      if (typeof name === "string")
-        return Object.defineProperty({}, name, {
-          value: inner,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
+      if (typeof name === "string") return { [name]: inner };
     }
     if (tag === undefinedTag && field === true) return undefined;
     let promise: Promise<unknown> | undefined;
@@ -112,8 +106,12 @@ export function readHydration(json: string, timeout = 8_000) {
     void safeWrapAsync(() => promise);
     return promise;
   }
-  // An encoded key may spell a hydration tag with Unicode escapes.
-  const hydration = JSON.parse(json, /"__|\\u/.test(json) ? revive : undefined);
+  // Only two leading underscores (literal or Unicode escaped) can start
+  // a sentinel. Escaped markup in ordinary loader text needs no reviver.
+  const hydration = JSON.parse(
+    json,
+    /"(?:_|\\u005[fF]){2}/.test(json) ? revive : undefined,
+  );
   const dispose = () => {
     clearTimeout(deadline);
     window.removeEventListener("DOMContentLoaded", dispose);

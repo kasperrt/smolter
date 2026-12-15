@@ -1,3 +1,9 @@
+export type UseState = <T>(initial: T) => [T, (value: T) => void];
+export type UseEffect = (
+  effect: () => (() => void) | undefined,
+  dependencies: readonly unknown[],
+) => void;
+
 export interface Attributes {
   [key: string]: unknown;
 }

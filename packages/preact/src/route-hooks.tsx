@@ -1,4 +1,5 @@
 import type { NavigateOptions, Router } from "@smolter/core";
+import { routeFor } from "@smolter/core/match";
 import type {
   HistoryLocation,
   NavigationType,
@@ -61,7 +62,7 @@ export function useNavigation(): PendingNavigation {
 export function useMatches(): RouteMatchData[] {
   const router = useRouter();
   const snapshot = useSnapshot();
-  const route = router.routes.find((item) => item.path === snapshot.path);
+  const route = routeFor(router, snapshot.path);
   return [
     { id: route?.id ?? "", data: snapshot.data, params: snapshot.params },
   ];

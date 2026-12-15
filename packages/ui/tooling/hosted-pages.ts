@@ -47,7 +47,7 @@ export function hostedPages(framework: "react" | "preact"): Plugin {
         root: config.root,
         base: config.base,
         define: config.define,
-        server: { middlewareMode: true, hmr: false },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: "custom",
         optimizeDeps: { noDiscovery: true, include: [] },
         ssr: { noExternal: ["@smolter/ui"] },

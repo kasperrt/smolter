@@ -1,12 +1,13 @@
 {
   "name": "@smolter/client",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./root-data": "./src/root-data.ts",
+    "./mount": "./src/mount.ts",
     "./hydration": "./src/hydration.ts",
     "./hash-history": "./src/hash-history.ts",
     "./discovery": "./src/discovery.ts"

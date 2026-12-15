@@ -52,11 +52,11 @@ export function createNestedRouter(
   options: NestedRouterOptions = {},
 ): Router {
   enableNestedCapability();
+  const indexed = new Set<string | undefined>();
   const nodes = new Map<string, NestedRoute>();
   const listeners = new Set<() => void>();
   const prepared = new Map<string, Route>();
   const pending = new Map<string, Promise<void>>();
-  const branches = new Map<string, NestedRoute[]>();
   function addNode(definition: NestedRoute): NestedRoute {
     const node = { ...definition };
     const preload = node.preload;
@@ -75,22 +75,24 @@ export function createNestedRouter(
       if (!pending.has(node.id)) pending.set(node.id, load());
       return pending.get(node.id)!;
     };
+    if (node.index) indexed.add(node.parentId);
     nodes.set(node.id, node);
     return node;
   }
   function chainFor(route: NestedRoute): NestedRoute[] {
     const chain = [route];
-    const seen = new Set([route.id]);
     let parentId = route.parentId;
+    if (!parentId) return chain;
+    const seen = new Set([route.id]);
     while (parentId) {
       const parent = nodes.get(parentId);
       if (!parent || seen.has(parentId))
         throw new Error(`Invalid route parent: ${parentId}`);
       seen.add(parentId);
-      chain.unshift(parent);
+      chain.push(parent);
       parentId = parent.parentId;
     }
-    return chain;
+    return chain.reverse();
   }
   function redirectResult(value: unknown, current: string) {
     if (
@@ -116,8 +118,9 @@ export function createNestedRouter(
   }
   let committed: BranchData | undefined;
   let committedURL: string | undefined;
-  function leafRoute(route: NestedRoute): BranchRoute {
-    const chain = branches.get(route.id)!;
+  function leafRoute(route: NestedRoute, chain: NestedRoute[]): BranchRoute {
+    const revalidationIds: string[] = [];
+    for (const node of chain) revalidationIds.push(node.id, node.path);
     const run = async (args: DataArgs, mutation = false) => {
       const revalidation = args.revalidation;
       const leaf = new URL(args.request.url).searchParams.has("index")
@@ -222,22 +225,24 @@ export function createNestedRouter(
       clientLoader: (args: DataArgs) => run(args),
       clientAction: (args: DataArgs) => run(args, true),
       branch: chain,
-      revalidationIds: chain.flatMap((node) => [node.id, node.path]),
+      revalidationIds,
       shouldRevalidate: () => true,
     };
   }
   // Index routes, and layouts whose index is discovered later, are not matched directly.
   const isLeaf = (route: NestedRoute) =>
-    !route.discoverIndex &&
-    ![...nodes.values()].some(
-      (child) => child.parentId === route.id && child.index,
-    );
+    !route.discoverIndex && !indexed.has(route.id);
   function register(definitions: readonly NestedRoute[]): BranchRoute[] {
     const added = definitions
       .filter((definition) => !nodes.has(definition.id))
       .map(addNode);
-    for (const route of added) branches.set(route.id, chainFor(route));
-    return added.filter(isLeaf).map(leafRoute);
+    const leaves: BranchRoute[] = [];
+    for (const route of added) {
+      // Validate even non-matchable layouts but retain only rendered chains.
+      const chain = chainFor(route);
+      if (isLeaf(route)) leaves.push(leafRoute(route, chain));
+    }
+    return leaves;
   }
   const routes = register(definitions);
   routes.sort(

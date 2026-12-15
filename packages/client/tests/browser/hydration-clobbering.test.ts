@@ -81,3 +81,17 @@ it("revives nested objects, arrays, literals and undefined in deferred settlemen
   expect(await hydration.b).toBeUndefined();
   dispose();
 });
+
+it("accepts mixed encoded underscore tags and keeps literal __proto__ keys inert", () => {
+  const { hydration, dispose } = readHydration(
+    String.raw`{"a":{"_\u005FsmolterLiteral":["__proto__",{"ok":1}]},"b":{"\u005f_smolterLiteral":["key",2]},"text":"\u003cp>"}`,
+  );
+  expect(hydration).toEqual({
+    a: { ["__proto__"]: { ok: 1 } },
+    b: { key: 2 },
+    text: "<p>",
+  });
+  expect(Object.getPrototypeOf(hydration.a)).toBe(Object.prototype);
+  expect(hydration.a.ok).toBeUndefined();
+  dispose();
+});

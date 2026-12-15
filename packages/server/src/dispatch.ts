@@ -1,4 +1,9 @@
-import { matchRoutes, type Route, safeWrapAsync } from "@smolter/core";
+import {
+  type Match,
+  matchRoutes,
+  type Route,
+  safeWrapAsync,
+} from "@smolter/core";
 import { errorData } from "@smolter/core/errors";
 import { namespace } from "@smolter/core/namespace";
 import {
@@ -23,17 +28,23 @@ export interface ServerRoute extends Route {
   routePath?: string;
 }
 
-async function dispatch(
+// Generated routes already have their canonical paths. Only manual overrides
+// require a separate table, and only the overridden entries need copying.
+export function serverPaths(routes: readonly ServerRoute[]) {
+  for (const route of routes) {
+    if (route.routePath != null)
+      return routes.map((item) =>
+        item.routePath == null ? item : { ...item, path: item.routePath },
+      );
+  }
+  return routes;
+}
+
+export async function dispatchMatched(
   request: Request,
-  routes: readonly ServerRoute[],
-  document = false,
+  match: Match | undefined,
+  document: boolean,
 ): Promise<Response> {
-  const denied = requestPolicy(request);
-  if (denied) return denied;
-  const match = matchRoutes(
-    routes.map((route) => ({ ...route, path: route.routePath ?? route.path })),
-    new URL(request.url).pathname,
-  );
   if (!match) return Response.json({ error: "No route" }, { status: 404 });
   const handler =
     request.method === "GET" || request.method === "HEAD"
@@ -90,6 +101,12 @@ export async function dispatchRoute(
   routes: readonly ServerRoute[],
   document = false,
 ): Promise<Response> {
-  const response = await dispatch(request, routes, document);
+  const response =
+    requestPolicy(request) ??
+    (await dispatchMatched(
+      request,
+      matchRoutes(serverPaths(routes), new URL(request.url).pathname),
+      document,
+    ));
   return document ? response : privateResponse(response);
 }

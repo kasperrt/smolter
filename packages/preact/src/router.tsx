@@ -55,15 +55,15 @@ interface OutletMarkers {
 function StreamOutlet({ children }: StreamOutletProps) {
   const { path, loaded, error } = useSnapshot();
   const application = useContext(Application)!;
-  const route = application.routes.find((route) => route.path === path);
-  const owner = error
-    ? route?.ErrorBoundary
-    : (route?.resolveComponent?.() ?? route?.default);
   const start = useRef<HTMLTemplateElement>(null);
   const end = useRef<HTMLTemplateElement>(null);
   const initial = useRef<OutletMarkers | undefined>(undefined);
   useLayoutEffect(() => {
     if (!loaded && !error) return;
+    const route = application.routes.find((route) => route.path === path);
+    const owner = error
+      ? route?.ErrorBoundary
+      : (route?.resolveComponent?.() ?? route?.default);
     if (initial.current?.owner === owner) return;
     const markers: Comment[] = initial.current?.markers ?? [];
     const walker = document.createTreeWalker(start.current!.parentNode!, 129);
@@ -81,7 +81,7 @@ function StreamOutlet({ children }: StreamOutletProps) {
       return;
     }
     for (const marker of markers) marker.data += `:${namespace}`;
-  }, [owner, loaded, error]);
+  });
   return createElement(
     Fragment,
     null,

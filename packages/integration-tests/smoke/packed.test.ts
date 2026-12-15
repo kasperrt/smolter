@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { version as viteVersion } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "smolter-pack-"));
@@ -25,6 +26,25 @@ beforeAll(() => {
   });
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
+test("npm ships every public entry without the duplicate JSR sources", () => {
+  const files = execFileSync("tar", ["-tf", tarball], { encoding: "utf8" })
+    .trim()
+    .split("\n");
+  expect(files.some((file) => file.startsWith("package/.generated/"))).toBe(
+    false,
+  );
+  expect(files).not.toContain("package/jsr.json");
+  for (const entry of Object.values(manifest.exports) as PackageEntry[]) {
+    expect(files).toContain(join("package", entry.import));
+    expect(files).toContain(join("package", entry.types));
+  }
+});
+
+interface PackageEntry {
+  import: string;
+  types: string;
+}
+
 test("packed manifest resolves dependency protocols", () => {
   const packedManifest = JSON.parse(
     execFileSync("tar", ["-xOf", tarball, "package/package.json"], {
@@ -43,7 +63,7 @@ const cases = [
   { framework: "react", version: "18.0.0" },
   { framework: "react", version: "19.3.1" },
   { framework: "preact", version: "11.0.1" },
-  { framework: "preact", version: "11.2.0" },
+  { framework: "preact", version: "11.3.0" },
 ];
 test.for(cases)(
   "packed $framework@$version",
@@ -66,11 +86,11 @@ test.for(cases)(
         ? [
             `react@${version}`,
             `react-dom@${version}`,
-            `@types/react@${version.startsWith("18.") ? "18.3.27" : "19.3.0"}`,
+            `@types/react@${version.startsWith("18.") ? "18.3.33" : "19.3.4"}`,
           ]
         : [
             `preact@${version}`,
-            `preact-render-to-string@${version === "11.0.1" ? "6.8.1" : "6.8.3"}`,
+            `preact-render-to-string@${version === "11.0.1" ? "6.8.1" : "6.8.4"}`,
           ];
     execFileSync(
       "npm",
@@ -82,7 +102,7 @@ test.for(cases)(
         "--no-fund",
         ...deps,
         "typescript@7.0.2",
-        "vite@8.3.8",
+        `vite@${viteVersion}`,
       ],
       { cwd, stdio: "inherit" },
     );

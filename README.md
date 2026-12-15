@@ -55,10 +55,12 @@ import { createDataRouter, useFetcher } from "@kasperrt/smolter/react";
 // Preact: import from "@kasperrt/smolter/preact".
 ```
 
-For the namespace and SSR loading updates in the 0.6 alpha, pin the prerelease explicitly once published:
+For an existing Vite app, update Smolter and the development server together.
+Use matching client and server builds when deploying an SSR app.
 
 ```sh
-pnpm add @kasperrt/smolter@0.6.0-alpha.1
+pnpm add @kasperrt/smolter@0.6.2
+pnpm add -D vite@latest
 ```
 
 ## Try the four standalone examples
@@ -89,7 +91,7 @@ shared. Preact examples do not import React. Each includes:
 
 The right panel shows an equivalent public-API example with styling omitted,
 plus the actual loader/action files. Its content follows the current route and
-framework. Gzip labels are generated from the source measurement during dev and
+framework. Extra source tabs load on selection. Gzip labels are generated from the source measurement during dev and
 build; SSR labels include the optional browser transport.
 
 Use `SMOLTER_ROUTES=manual pnpm dev` to run the same apps with manual route tables.
@@ -100,8 +102,10 @@ production HTTP server; see its README.
 
 ### Flat files
 
-The optional Vite 8+ plugin discovers route files at build time. No file scanner
-or filename parser enters the browser bundle.
+The optional Vite plugin discovers route files at build time. No file scanner
+or filename parser enters the browser bundle. Use Vite 8.3.7 or later. For projects
+on 8.1 or 8.2, use at least 8.1.7 or 8.2.6 respectively. Update Vite in your
+application to get the [development server security fix](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7).
 
 ```ts
 // vite.config.ts
@@ -664,6 +668,13 @@ actions, fetchers and revalidation. Both are named exports from
 `@kasperrt/smolter/preact` and `/react`. No extra package or plugin is required.
 The production bundler can remove the data engine when only `createRouter` is used.
 
+Smolter’s Vite plugins also analyze direct `mountApplication` calls. With the
+default options, production builds can omit hash history and deployment recovery.
+Spreads and dynamic options keep both available. Small, statically known tables
+can omit the route index. General-purpose exports keep it so they can handle
+large tables. Reuse a route array across lookups to benefit from the index.
+Request headers, parameters and data stay local to each request.
+
 `pnpm size` regenerates this comparison table using identical minifiers.
 The [feature selector](https://kasperrt.github.io/smolter/docs/bundle-size/)
 separately measures every valid feature combination through production Vite
@@ -678,18 +689,18 @@ a claim of identical features.
 | --- | ---: |
 | `React Router 8.5.1: declarative routing subset` | 13012 |
 | `React Router 8.5.1: data routing subset` | 30841 |
-| `React: routing-only named exports` | 1940 |
-| `Preact: routing-only named exports` | 1930 |
-| `@kasperrt/smolter/react` | 6131 |
-| `@kasperrt/smolter/preact` | 6756 |
-| `@kasperrt/smolter/react + server transport (named client exports)` | 7964 |
-| `@kasperrt/smolter/preact + server transport` | 8593 |
-| `@kasperrt/smolter/react + client + document (application)` | 11552 |
-| `@kasperrt/smolter/react + client + document + lazy-route` | 11877 |
-| `@kasperrt/smolter/preact + client + document (application without lazy routes)` | 12180 |
-| `@kasperrt/smolter/preact + client + document + lazy-route (file-routed application)` | 12504 |
-| `React: common routing/data exports` | 4249 |
-| `Preact: common routing/data exports` | 4231 |
+| `React: routing-only named exports` | 2212 |
+| `Preact: routing-only named exports` | 2207 |
+| `@kasperrt/smolter/react` | 6575 |
+| `@kasperrt/smolter/preact` | 7196 |
+| `@kasperrt/smolter/react + server transport (named client exports)` | 8407 |
+| `@kasperrt/smolter/preact + server transport` | 9037 |
+| `@kasperrt/smolter/react + client + document (application)` | 12065 |
+| `@kasperrt/smolter/react + client + document + lazy-route` | 12385 |
+| `@kasperrt/smolter/preact + client + document (application without lazy routes)` | 12699 |
+| `@kasperrt/smolter/preact + client + document + lazy-route (file-routed application)` | 13014 |
+| `React: common routing/data exports` | 4391 |
+| `Preact: common routing/data exports` | 4380 |
 | `wouter 3.13.0: routing subset (Router, Route, Switch, Link, useParams, useLocation)` | 2854 |
 | `wouter-preact 3.13.0: same routing subset` | 2211 |
 | `wouter@3.13.0` | 3091 |

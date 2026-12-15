@@ -15,6 +15,11 @@
       "code": "import { render } from \"preact\";\nimport {\n  createRouter,\n  defineRoute,\n  Link,\n  RouterProvider,\n  Routes,\n} from \"@kasperrt/smolter/preact\";\nimport Home from \"./routes/home\";\nimport About from \"./routes/about\";\n\nconst router = createRouter([\n  defineRoute(\"/\", { default: Home }),\n  defineRoute(\"/about\", { default: About }),\n], { browser: true });\n\nrender(\n  <RouterProvider router={router}>\n    <nav>\n      <Link href=\"/\">Home</Link>\n      <Link href=\"/about\">About</Link>\n    </nav>\n    <Routes />\n  </RouterProvider>,\n  document.getElementById(\"app\")!,\n);"
     },
     {
+      "title": "Production builds",
+      "body": "The Vite plugins can omit hash history and deployment recovery when you call mountApplication with default options. Dynamic options keep both features available. Small, statically known route tables can omit the route index. Reusable router exports retain the index for large tables. Reuse the same array for repeated lookups. Only route definitions are indexed, so different requests never share parameters or loader results.",
+      "code": ""
+    },
+    {
       "title": "Measured tiers",
       "body": "Smolter sizes below are generated from the current build; competitor figures are recorded reference measurements. Routing-only uses createRouter; common routing/data uses createDataRouter. Complete entries retain both factories and every other export. The comparable wouter subset retains Router, Route, Switch, Link, useParams and useLocation. Framework runtimes are excluded. Shared code makes rows non-additive.",
       "code": ""

@@ -82,13 +82,13 @@ function branchesOf(manifest: RouteDiscoveryManifest): ManifestBranch[] {
       chain: [route],
     }));
   const byId = new Map(manifest.routes.map((route) => [route.id, route]));
+  const indexed = new Set(
+    manifest.routes
+      .filter((route) => route.index)
+      .map((route) => route.parentId),
+  );
   return manifest.routes
-    .filter(
-      (route) =>
-        !manifest.routes.some(
-          (child) => child.parentId === route.id && child.index,
-        ),
-    )
+    .filter((route) => !indexed.has(route.id))
     .map((route) => {
       const chain = [route];
       let parent = route.parentId && byId.get(route.parentId);
