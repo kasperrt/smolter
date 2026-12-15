@@ -4,6 +4,7 @@
  * @module
  */
 import { namespace } from "./namespace.ts";
+import { resolveTree } from "./resolve.ts";
 
 /** Normalized route failure with an HTTP status, status text and optional response data. */
 export interface RouteError extends Error {
@@ -113,19 +114,5 @@ export async function normalizeResult(
 // Smolter transfers JSON snapshots. Resolve deferred fields before serialization.
 /** Recursively resolve promises in arrays and plain objects before JSON serialization. */
 export async function resolveData(value: unknown): Promise<unknown> {
-  const resolved = await value;
-  if (Array.isArray(resolved)) return Promise.all(resolved.map(resolveData));
-  if (
-    resolved &&
-    typeof resolved === "object" &&
-    Object.getPrototypeOf(resolved) === Object.prototype
-  ) {
-    const entries = await Promise.all(
-      Object.entries(resolved).map(
-        async ([key, field]) => [key, await resolveData(field)] as const,
-      ),
-    );
-    return Object.fromEntries(entries);
-  }
-  return resolved;
+  return resolveTree(await value, resolveData);
 }

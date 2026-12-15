@@ -2,47 +2,65 @@ import { safeWrapAsync } from "@smolter/core";
 import type { ViteDevServer } from "vite";
 import {
   analyzePrefetch,
+  closeProject,
   type PrefetchCapabilities,
+  type PrefetchProject,
 } from "./prefetch-analysis.ts";
 
-interface SelectedCapabilities extends PrefetchCapabilities {
-  transitions: boolean;
-}
+import type { RoutingCapabilities } from "./transition-analysis.ts";
+
+type SelectedCapabilities = PrefetchCapabilities & RoutingCapabilities;
 
 // Shared by file routing and application routing, including manual route arrays.
 export function prefetchSelection() {
   let root: string;
+  let routeDirectory: string | undefined;
+  let project: PrefetchProject | undefined;
   let watcher: ViteDevServer["watcher"] | undefined;
   const analyze = async () => {
-    let transitions = true;
+    let routing: RoutingCapabilities = {
+      transitions: true,
+      indexed: true,
+      hash: true,
+      recovery: true,
+    };
     const capabilities = await analyzePrefetch(
       root,
       (file) => watcher?.add(file),
       (enabled) => {
-        transitions = enabled;
+        routing = enabled;
       },
+      routeDirectory,
+      project,
     );
-    return { ...capabilities, transitions };
+    return { ...capabilities, ...routing };
   };
   let selected: SelectedCapabilities | undefined;
   let pending: ReturnType<typeof analyze> | undefined;
   const ids = new Set<string>();
   return {
-    configure(directory: string) {
+    configure(directory: string, routes?: string) {
       root = directory;
+      routeDirectory = routes;
     },
     async transform(code: string, id: string): Promise<string | undefined> {
       const match =
-        /\/core\/(?:src\/)?(intent|viewport|prefetch|view-transition)\.[jt]s$/.exec(
+        /\/(?:core|client)\/(?:src\/)?(intent|viewport|prefetch|view-transition|route-index|mount-capabilities)\.[jt]s$/.exec(
           id,
         );
       if (!match) return;
+      // Dev can accept arbitrarily many newly added routes. No build-time
+      // analysis is needed on this early dependency in the import graph.
+      const mount = match[1] === "mount-capabilities";
+      if ((mount || match[1] === "route-index") && watcher) return;
       const transition = match[1] === "view-transition";
       const name =
         match[1] === "prefetch" ? "data" : (match[1] as "intent" | "viewport");
-      const marker = transition
-        ? "@smolter/view-transition"
-        : `@smolter/prefetch:${name}`;
+      const marker = mount
+        ? "@smolter/mount"
+        : transition || match[1] === "route-index"
+          ? `@smolter/${match[1]}`
+          : `@smolter/prefetch:${name}`;
       if (!code.includes(marker)) return;
       ids.add(id);
       if (!selected) {
@@ -52,15 +70,24 @@ export function prefetchSelection() {
         if (!data) throw error;
         selected ??= data;
       }
+      if (mount)
+        return `export const hashHistory = ${selected.hash}, deploymentRecovery = ${selected.recovery};`;
+      if (match[1] === "route-index")
+        return selected.indexed
+          ? code.replace(marker, "")
+          : "export const indexedMatch = false;";
       if (transition)
         return selected.transitions
           ? code.replace(marker, "")
           : "export const routeTransition = undefined; export const lazyTransition = undefined; export const leaveTransition = undefined;";
       if (selected[name]) return code.replace(marker, "");
+      if (name === "viewport")
+        return "export const viewportPrefetch = undefined; export const useViewport = undefined;";
       return `export const ${name}Prefetch = undefined;`;
     },
     watch(server: ViteDevServer) {
       watcher = server.watcher;
+      if (server.httpServer) project = { changed: new Set() };
       const refresh = async (file: string) => {
         if (
           !selected ||
@@ -68,6 +95,11 @@ export function prefetchSelection() {
           file.includes("/node_modules/")
         )
           return;
+        // Re-read project options and added/deleted files on structural edits.
+        if (project) {
+          if (file.endsWith(".json")) closeProject(project);
+          project.changed.add(file);
+        }
         const { data: next, error } = await safeWrapAsync(analyze);
         if (error) {
           server.ws.send({
@@ -90,6 +122,7 @@ export function prefetchSelection() {
       for (const event of ["add", "change", "unlink"] as const)
         server.watcher.on(event, refresh);
       server.httpServer?.once("close", () => {
+        if (project) closeProject(project);
         for (const event of ["add", "change", "unlink"] as const)
           server.watcher.off(event, refresh);
       });

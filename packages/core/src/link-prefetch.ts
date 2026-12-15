@@ -21,8 +21,7 @@ export function prefetchLink(
     const route = matchRoutes(router.routes, destination.pathname)?.route as
       | PreloadableRoute
       | undefined;
-    if (data && "prefetch" in router)
-      void (router as Router).prefetch(destination.href);
+    if (data) void (router as Router).prefetch?.(destination.href);
     await route?.preload?.();
   };
   void safeWrapAsync(prefetch);

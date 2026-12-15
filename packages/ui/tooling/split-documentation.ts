@@ -15,7 +15,7 @@ export function splitDocumentation(): Plugin {
     async buildStart() {
       const server = await createServer({
         configFile: false,
-        server: { middlewareMode: true, hmr: false },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: "custom",
         optimizeDeps: { noDiscovery: true, include: [] },
       });

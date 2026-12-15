@@ -1,6 +1,6 @@
 {
   "name": "@kasperrt/smolter",
-  "packageManager": "pnpm@11.8.0",
+  "packageManager": "pnpm@12.29.0",
   "type": "module",
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json",
@@ -11,6 +11,9 @@
     "test": "pnpm build && vitest run --project unit",
     "coverage": "pnpm build && vitest run --coverage",
     "smoke": "vitest run --config vitest.smoke.config.ts --project integration",
+    "benchmark": "pnpm build && NODE_ENV=production node scripts/benchmark.ts",
+    "benchmark:vite": "pnpm build && node scripts/benchmark-vite.ts",
+    "benchmark:browser": "SMOLTER_BENCHMARK=1 vitest run --config vitest.smoke.config.ts --reporter=verbose --silent=false production.test.ts",
     "size": "pnpm build && node apps/preact/benchmarks/size.ts",
     "check": "pnpm lint && pnpm build && tsc --noEmit && vitest run --project unit",
     "version:patch": "node scripts/version.ts patch",
@@ -37,7 +40,7 @@
     "preact": "catalog:",
     "preact-render-to-string": "catalog:"
   },
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A tiny typed data router for React and Preact.",
   "sideEffects": false,
   "license": "MIT",
@@ -129,17 +132,15 @@
   },
   "files": [
     "dist",
-    ".generated",
     "README.md",
     "LICENSE",
-    "jsr.json",
     "CHANGELOG.md"
   ],
   "peerDependencies": {
     "preact": ">=11.0.1",
     "preact-render-to-string": ">=6.8.1",
     "react": ">=18",
-    "vite": ">=8",
+    "vite": "~8.1.7 || ~8.2.6 || >=8.3.7",
     "react-dom": ">=18"
   },
   "peerDependenciesMeta": {

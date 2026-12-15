@@ -1,11 +1,6 @@
 import measurements from "./size-combinations.json";
-import type { ElementFactory } from "./types";
+import type { ElementFactory, UseEffect, UseState } from "./types";
 
-type UseState = <T>(initial: T) => [T, (value: T) => void];
-type UseEffect = (
-  effect: () => (() => void) | undefined,
-  dependencies: readonly unknown[],
-) => void;
 interface MutableRef<T> {
   current: T;
 }

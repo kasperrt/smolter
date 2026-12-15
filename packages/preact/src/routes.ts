@@ -4,6 +4,7 @@
  */
 
 import type { Route as RouteDefinition, RouteModule } from "@smolter/core";
+import { routeFor } from "@smolter/core/match";
 import { useRouter, useSnapshot } from "./context.ts";
 
 import {
@@ -33,7 +34,7 @@ export interface RoutesProps {
 export function Routes({ fallback }: RoutesProps): ReactNode {
   const router = useRouter();
   const state = useSnapshot();
-  const module = router.routes.find((route) => route.path === state.path) as
+  const module = routeFor(router, state.path) as
     | RouteDefinition<ViewModule>
     | undefined;
   const component =

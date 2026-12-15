@@ -1,15 +1,11 @@
-import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { relative, resolve } from "node:path";
 import { dataSuffix } from "@smolter/core/namespace";
 import { flatRoutes } from "@smolter/files";
-import {
-  isFileServingAllowed,
-  type Plugin,
-  transformWithOxc,
-  type ViteDevServer,
-} from "vite";
+import { type Plugin, type ViteDevServer } from "vite";
 import { configuredNamespace, namespaceConfig } from "./namespace.ts";
 import { prefetchSelection } from "./prefetch-plugin.ts";
+import { routeModules } from "./route-modules.ts";
 import { configureTransport } from "./transport.ts";
 
 export interface FileRouterOptions {
@@ -31,6 +27,7 @@ export interface FileRouterOptions {
 /** Inter-plugin state published by the lazy route plugin. */
 export interface LazyRoutesAPI {
   routeDiscovery: boolean;
+  sources: ReturnType<typeof routeModules>;
 }
 
 /** Build-time flat route discovery and the optional server data transport. */
@@ -49,7 +46,7 @@ export function routerPlugin({
   let devServer: ViteDevServer | undefined;
   let suffix = dataSuffix();
   let discoveryEnabled = false;
-  const clientFiles = new Set<string>();
+  let sources: ReturnType<typeof routeModules>;
   const publicId = "virtual:smolter/routes";
   const virtualId = `\0${publicId}`;
   const clientQuery = "?smolter-client";
@@ -80,13 +77,16 @@ export function routerPlugin({
       const lazy = config.plugins.find(
         (plugin) => plugin.name === "smolter-lazy-routes",
       );
-      discoveryEnabled = Boolean(
-        (lazy?.api as LazyRoutesAPI | undefined)?.routeDiscovery,
-      );
+      const api = lazy?.api as LazyRoutesAPI | undefined;
+      discoveryEnabled = Boolean(api?.routeDiscovery);
+      sources = api?.sources ?? routeModules();
       suffix = dataSuffix(configuredNamespace(config));
-      prefetch.configure(config.root);
       projectRoot = config.root;
       root = resolve(config.root, directory);
+      prefetch.configure(
+        config.root,
+        clientRoutes || serverRoutes || discoveryEnabled ? undefined : root,
+      );
     },
     resolveId(id) {
       if (id === publicId) return virtualId;
@@ -94,28 +94,19 @@ export function routerPlugin({
     async load(id, options) {
       if (id.endsWith(clientQuery)) {
         const file = id.slice(0, -clientQuery.length);
-        if (!clientFiles.has(file)) {
+        if (!sources.files.has(file)) {
           const routes = await flatRoutes(root, true);
           if (routes instanceof Error) return this.error(routes.message);
-          for (const route of routes) clientFiles.add(route.file);
+          for (const route of routes) sources.files.add(route.file);
         }
-        if (!clientFiles.has(file))
+        if (!sources.files.has(file))
           return this.error("Forbidden client route module");
-        const canonical = await realpath(file);
-        const directory = await realpath(root);
-        const path = relative(directory, canonical);
-        if (
-          path.startsWith("..") ||
-          isAbsolute(path) ||
-          resolve(directory, path) !== canonical ||
-          (devServer && !isFileServingAllowed(canonical, devServer))
-        )
-          return this.error("Forbidden client route module");
-        const transformed = await transformWithOxc(
-          await readFile(canonical, "utf8"),
+        const transformed = await sources.read(
           file,
+          await realpath(root),
+          devServer,
         );
-        const ast = this.parse(transformed.code);
+        const ast = this.parse(transformed);
         const edits: [number, number][] = [];
         for (const statement of ast.body) {
           if (statement.type === "ExportAllDeclaration") {
@@ -186,7 +177,7 @@ export function routerPlugin({
           }
           edits.push([statement.start, statement.end]);
         }
-        let code = transformed.code;
+        let code = transformed;
         for (const [start, end] of edits.reverse())
           code = code.slice(0, start) + code.slice(end);
         return { code, map: null };
@@ -209,18 +200,13 @@ export function routerPlugin({
         return this.error(
           `The ${suffix} suffix is reserved for data transport.`,
         );
-      clientFiles.clear();
-      for (const route of routes) clientFiles.add(route.file);
       const imports: string[] = [];
       const definitions: string[] = [];
+      const transformed = await sources.table(routes);
       for (const [index, route] of routes.entries()) {
         this.addWatchFile(route.file);
         const file = route.file.replaceAll("\\", "/");
-        const transformed = await transformWithOxc(
-          await readFile(file, "utf8"),
-          file,
-        );
-        const ast = this.parse(transformed.code);
+        const ast = this.parse(transformed[index]);
         const handlers: Record<string, boolean> = {};
         for (const statement of ast.body) {
           if (statement.type !== "ExportNamedDeclaration") continue;
@@ -272,7 +258,7 @@ export function routerPlugin({
         const path = relative(root, file).replaceAll("\\", "/");
         if (!/^(?:[^/]+\.[jt]sx?|[^/]+\/route\.[jt]sx?)$/.test(path)) return;
         if (path.endsWith(".d.ts")) return;
-        clientFiles.clear();
+        sources.files.clear();
         for (const environment of Object.values(server.environments)) {
           const module = environment.moduleGraph.getModuleById(virtualId);
           if (module) environment.moduleGraph.invalidateModule(module);

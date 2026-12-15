@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.2
+
+### Security
+
+- Exclude Vite versions affected by [CVE-2026-140097](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) from the optional peer range. Applications using the plugin must update their own Vite dependency. The workspace already included the fix in 8.3.8 and now uses 8.4.3 for development, builds and packed consumer tests.
+- Update pnpm from 11.8.0 to 12.29.0 to address a [lockfile verification bypass](https://github.com/pnpm/pnpm/security/advisories/GHSA-vhr2-359g-qgjm).
+
+### Performance
+
+- Index reused route tables with more than 16 entries by literal segment. Preserve first-match order, in-place edits, parameter decoding and wildcard behavior. The first lookup still uses a linear scan.
+- Bind server handlers only as needed for each request. Share route definitions across requests while keeping credentials, abort signals, results and redirects isolated.
+- Resolve ordinary JSON fields synchronously and wait for deferred values together. Skip the hydration reviver when the snapshot contains no possible markers.
+- Avoid repeated scans when setting up nested routes. Reuse unchanged Vite transforms and the TypeScript project during development, and read route files in bounded batches.
+- Restore production removal of unused discovery and transition code. Small applications can also omit the route index, hash history and deployment recovery. Keep support for dynamic mount options.
+- Generate smaller lazy route imports and load example source tabs on demand. Ship compiled JavaScript and types on npm without duplicating the portable sources that JSR uses.
+
+In [matched local benchmarks](https://github.com/kasperrt/smolter/blob/v0.6.2/packages/integration-tests/tests/reproductions/0.6.2-performance.md), repeated navigation was 1.2× faster with four routes and 152× faster with 32,768. The 256-route Vite build took 154 ms, down from 352 ms. Default one-page mounts used 20–21% less gzip JavaScript. Reusable routing exports grew by 270–276 gzip bytes to support the index. Browser interaction times were similar.
+
+### Maintenance
+
+- Update Preact to 11.3.0 and preact-render-to-string to 6.8.4.
+- Update @vitejs/plugin-react to 6.3.1 and oxc-transform-react to 0.163.0. The React examples use a peer override for this tested compiler version.
+- Update Vitest and its browser and coverage packages to 5.1.2, Playwright to 1.66.0, Biome to 2.6.11, @types/node to 26.6.12, @types/react to 19.3.4, Deno to 2.9.9 and Semgrep to 1.189.0.
+
 ## 0.6.1
 
 ### Security

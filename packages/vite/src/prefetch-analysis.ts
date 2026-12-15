@@ -1,4 +1,5 @@
-import { existsSync, globSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { glob } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { safeWrapAsync } from "@smolter/core";
 import * as ts from "typescript/unstable/ast";
@@ -6,11 +7,15 @@ import {
   API,
   type Checker,
   SignatureKind,
+  type Snapshot,
   SymbolFlags,
   type Type,
   TypeFlags,
 } from "typescript/unstable/sync";
-import { usesViewTransition } from "./transition-analysis.ts";
+import {
+  type RoutingCapabilities,
+  routingCapabilities,
+} from "./transition-analysis.ts";
 
 export interface PrefetchCapabilities {
   intent: boolean;
@@ -108,12 +113,30 @@ function canBeTrue(type: Type | undefined): boolean {
   );
 }
 
+// A dev server keeps the native compiler between edits. A changed file set
+// or tsconfig creates a fresh project. Production builds always close theirs.
+export interface PrefetchProject {
+  api?: API;
+  snapshot?: Snapshot;
+  config?: string;
+  changed: Set<string>;
+}
+
+export function closeProject(project: PrefetchProject) {
+  project.api?.close();
+  project.api = undefined;
+  project.snapshot = undefined;
+  project.changed.clear();
+}
+
 // Analyze source types, not transformed JSX. A union retains every possible mode;
 // opaque types retain all capabilities instead of silently disabling behavior.
 export async function analyzePrefetch(
   root: string,
   watch?: (file: string) => void,
-  transitions?: (enabled: boolean) => void,
+  routing?: (capabilities: RoutingCapabilities) => void,
+  routeDirectory?: string,
+  project?: PrefetchProject,
 ): Promise<PrefetchCapabilities> {
   let directory = resolve(root);
   while (
@@ -125,7 +148,8 @@ export async function analyzePrefetch(
     ? join(directory, "tsconfig.json")
     : undefined;
   if (configPath) watch?.(configPath);
-  const roots = globSync("**/*.{ts,tsx,js,jsx,mts,mjs}", {
+  const roots: string[] = [];
+  for await (const file of glob("**/*.{ts,tsx,js,jsx,mts,mjs}", {
     cwd: root,
     exclude: [
       "**/node_modules/**",
@@ -137,8 +161,12 @@ export async function analyzePrefetch(
       "**/.git/**",
       "**/*.config.*",
     ],
-  }).map((file) => resolve(root, file));
-  if (!roots.length) return { intent: true, viewport: true, data: true };
+  }))
+    roots.push(resolve(root, file));
+  if (!roots.length) {
+    if (project) closeProject(project);
+    return { intent: true, viewport: true, data: true };
+  }
   const virtualConfig = join(resolve(root), ".smolter-prefetch.json");
   const config = JSON.stringify({
     extends: configPath,
@@ -153,19 +181,37 @@ export async function analyzePrefetch(
       module: "esnext",
     },
   });
-  const api = new API({
-    cwd: root,
-    fs: {
-      readFile: (file) => (file === virtualConfig ? config : undefined),
-      fileExists: (file) => (file === virtualConfig ? true : undefined),
-    },
-  });
+  if (project && project.config !== config) closeProject(project);
+  const api =
+    project?.api ??
+    new API({
+      cwd: root,
+      fs: {
+        readFile: (file) => (file === virtualConfig ? config : undefined),
+        fileExists: (file) => (file === virtualConfig ? true : undefined),
+      },
+    });
+  const changed = project ? [...project.changed] : [];
+  if (project) {
+    project.api = api;
+    project.config = config;
+    project.changed.clear();
+  }
   const { data: result, error } = await safeWrapAsync(() => {
-    const snapshot = api.updateSnapshot({ openProjects: [virtualConfig] });
-    const project = snapshot.getProject(virtualConfig);
-    if (!project)
+    const snapshot = api.updateSnapshot({
+      openProjects: [virtualConfig],
+      ...(changed.length > 0 && { fileChanges: { changed } }),
+    });
+    // The compiler derives changes from a live snapshot. Release its predecessor
+    // only after updating, so imported source and type edits stay visible.
+    if (project) {
+      project.snapshot?.dispose();
+      project.snapshot = snapshot;
+    }
+    const opened = snapshot.getProject(virtualConfig);
+    if (!opened)
       return new Error("TypeScript did not open the prefetch analysis project");
-    const { program, checker } = project;
+    const { program, checker } = opened;
     const diagnostic = program.getConfigFileParsingDiagnostics()[0];
     if (diagnostic) return new Error(diagnostic.text);
     const result: PrefetchCapabilities = {
@@ -256,24 +302,21 @@ export async function analyzePrefetch(
       result.data ||=
         data && (selected.has("intent") || selected.has("viewport"));
     }
-    const sources = program
-      .getSourceFileNames()
-      .flatMap((file) => {
-        const source = program.getSourceFile(file);
-        return source ? [source] : [];
-      })
-      .filter((source) => {
-        // HMR must still track every dependency before either pass can finish early.
-        if (!source.fileName.includes("/node_modules/"))
-          watch?.(source.fileName);
-        return (
-          !source.isDeclarationFile &&
-          !/\/node_modules\/|\/(?:\.generated|dist|packages)\/(?:core|react|preact|client|server|vite)\//.test(
-            source.fileName,
-          )
-        );
-      });
-    transitions?.(usesViewTransition(sources, checker));
+    const sources = program.getSourceFileNames().flatMap((file) => {
+      // Track type edits but avoid transferring library and dependency ASTs
+      // from the compiler. Their types remain available to the checker.
+      if (file.includes("/node_modules/")) return [];
+      watch?.(file);
+      if (
+        /\.d\.[cm]?ts$|\/(?:\.generated|dist|packages)\/(?:core|react|preact|client|server|vite)\//.test(
+          file,
+        )
+      )
+        return [];
+      const source = program.getSourceFile(file);
+      return source && !source.isDeclarationFile ? [source] : [];
+    });
+    routing?.(routingCapabilities(sources, checker, routeDirectory));
     // Direct JSX imports often retain every capability without inferring unrelated
     // expressions. If they do not, the full pass still handles aliases and escapes.
     for (const direct of [true, false]) {
@@ -340,7 +383,10 @@ export async function analyzePrefetch(
     }
     return result;
   });
-  api.close();
-  if (!result) throw error;
+  if (!project) api.close();
+  if (!result) {
+    if (project) closeProject(project);
+    throw error;
+  }
   return result;
 }

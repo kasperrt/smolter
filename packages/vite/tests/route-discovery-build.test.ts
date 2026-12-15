@@ -57,7 +57,11 @@ async function fixture(
 it.for(["react", "preact"] as const)(
   "%s withholds protected routes from public output and records them privately",
   async (framework, context) => {
-    const root = await fixture(context);
+    const root = await fixture(context, {
+      ...files,
+      "src/routes/admin._index.ts":
+        'export default function Index() { return "SECRET_ADMIN_INDEX"; }',
+    });
     const result = await build({
       root,
       configFile: false,
@@ -89,9 +93,14 @@ it.for(["react", "preact"] as const)(
     expect(withheld.map((route) => route.path)).toEqual([
       "/admin/users/:id",
       "/admin",
+      "/admin",
     ]);
     expect(manifest.routes.map((route) => route.path)).toContain("/");
-    const admin = withheld.find((route) => route.path === "/admin")!.route!;
+    const admin = withheld.find((route) => route.route?.capabilities.loader)!
+      .route!;
+    expect(withheld.find((route) => route.route?.index)?.route?.parentId).toBe(
+      admin.id,
+    );
     expect(admin.capabilities).toEqual({ loader: true, meta: true });
     expect(admin.exports).toEqual(["default", "meta"]);
     expect(admin.file).toMatch(/^\/app\/assets\/route-[\w-]+\.js$/);

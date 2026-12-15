@@ -1,3 +1,4 @@
+import { routeFor } from "@smolter/core/match";
 import type { RouteMatchData } from "@smolter/core/navigation";
 import { useRouter, useSnapshot } from "./context.ts";
 import { Routes } from "./routes.ts";
@@ -38,7 +39,7 @@ export function useOutletContext<T>(): T {
 export function useMatches(): RouteMatchData[] {
   const router = useRouter();
   const snapshot = useSnapshot();
-  const route = router.routes.find((item) => item.path === snapshot.path);
+  const route = routeFor(router, snapshot.path);
   return [
     { id: route?.id ?? "", data: snapshot.data, params: snapshot.params },
   ];

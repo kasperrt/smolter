@@ -54,7 +54,10 @@ export function portableSources(): Plugin {
             })
             .replace(
               /"@smolter\/([\w-]+)(?:\/([^" ]+))?"/g,
-              (_: string, dependency: string, subpath = "index") => {
+              (match: string, dependency: string, subpath = "index") => {
+                // Vite also looks for @smolter/... capability markers in source.
+                // Only workspace packages are module specifiers.
+                if (!packages.includes(dependency)) return match;
                 const extension = existsSync(
                   resolve(
                     root,

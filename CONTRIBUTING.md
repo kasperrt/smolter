@@ -20,7 +20,9 @@ all four standalone examples.
 Implementation packages are private workspace packages. Keep changes in their
 `src` directories. The publish build assembles portable source modules under
 the ignored `.generated/` directory and emits JavaScript and declarations into `dist`.
-Both directories are generated. The published package has no workspace dependencies;
+JSR publishes the portable sources. The npm tarball ships only the compiled
+modules and declarations from `dist` alongside package metadata and documentation.
+The published package has no workspace dependencies;
 its TypeScript dependency is build tooling. Consumers continue to choose `@kasperrt/smolter/react` or `@kasperrt/smolter/preact`.
 
 Examples use the public imports to exercise the same API consumers install.
@@ -66,6 +68,27 @@ entries are measured and reported separately. Moving code between files or
 packages does not exempt it from measurement. Preserve tree shaking and avoid
 adding runtime abstractions just to share source code between frameworks.
 
+## Performance measurements
+
+Run the following commands in an idle checkout with the pinned package manager.
+Use the same dependencies, Node version and hardware for both builds.
+
+- `pnpm benchmark` measures first and repeated lookups, navigation, data loading,
+  request dispatch, SSR, nested setup and JSON processing in the compiled package.
+- `pnpm benchmark:vite` builds a temporary 256-route React app and measures the
+  first virtual module, graph readiness, one file edit, the production build
+  and its entry and total JavaScript sizes. It also measures a single-page
+  default mount in both adapters with framework code external.
+- `pnpm build:examples` followed by `pnpm benchmark:browser` measures production
+  SSR in Chromium with fresh contexts, 4× CPU slowdown, 80 ms latency and a
+  400,000-byte/s connection. Keep successful interaction, LCP, TTFB, document
+  completion and DOMContentLoaded separate.
+
+Each script reports medians of seven samples. To compare another built checkout,
+use `NODE_ENV=production node scripts/benchmark.ts /path/to/dist` and
+`node scripts/benchmark-vite.ts /path/to/dist`. Keep its dependencies installed.
+The browser suite runs against the local production example builds.
+
 ## Security scans
 
 CI runs `audit` and `semgrep` once on every pull request and main push. Their
@@ -101,7 +124,7 @@ template path. Review these annotations whenever the associated code changes.
 Do not add blanket rule exclusions or unaudited `nosemgrep` annotations.
 
 GitHub Actions use full commit pins. pnpm enforces a seven-day minimum release age,
-blocks exotic transitive sources, and prevents trust downgrades. The exact-version
-age exceptions preserve the already validated lockfile; they do not exempt future
-versions. New exceptions require explicit review. These checks supplement manual
+blocks exotic transitive sources, and prevents trust downgrades. Age exceptions
+cover specific reviewed releases and their platform binaries. They do not exempt
+future versions. New exceptions require explicit review. These checks supplement manual
 security review and exploit regressions; a clean scan is not proof of safety.

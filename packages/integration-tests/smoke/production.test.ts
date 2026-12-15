@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { safeWrapAsync } from "@smolter/core";
 import { expect } from "vitest";
 import { test } from "../tests/helpers/browser.ts";
+import { browserTimings } from "./browser-timings.ts";
 
 interface ExampleServer {
   data(request: Request): Promise<Response>;
@@ -26,6 +27,7 @@ for (const { name, port } of examples) {
     }
   });
   test(`${name} supports production hydration, fetchers and mutations`, async ({
+    browser,
     page,
     onTestFinished,
   }) => {
@@ -50,6 +52,8 @@ for (const { name, port } of examples) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     expect(ready, `${name} did not start`).toBeTruthy();
+    if (process.env.SMOLTER_BENCHMARK)
+      await browserTimings(browser, name, origin);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {

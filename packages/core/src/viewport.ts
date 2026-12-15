@@ -1,3 +1,25 @@
+type Memo = <T>(create: () => T, dependencies: readonly unknown[]) => T;
+
+interface LinkRef {
+  ref?: unknown;
+}
+
+export function useViewport(
+  useMemo: Memo,
+  load: () => void,
+  router: unknown,
+  href: string,
+  data: boolean,
+  mode: string,
+  props: object,
+) {
+  const { ref } = props as LinkRef;
+  return useMemo(
+    () => (mode === "viewport" ? viewportPrefetch(load, ref) : undefined),
+    [router, href, data, ref, mode],
+  );
+}
+
 /** Opt into one viewport observation per mounted link, released on entry or unmount.
  * @smolter/prefetch:viewport
  */

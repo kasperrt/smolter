@@ -37,8 +37,48 @@ it.for([
     await writeFile(join(root, "entry.ts"), source);
     let enabled = true;
     await analyzePrefetch(root, undefined, (value) => {
-      enabled = value;
+      enabled = value.transitions;
     });
     expect(enabled).toBe(expected);
+  },
+);
+
+it.for([
+  ["start([], {}, true)", true, false],
+  ["start([], {}, { deployment })", false, true],
+  ["start([], {}, { hash: enabled })", true, false],
+  ["start([], {}, options)", true, true],
+  ["start([], {}); export { start }", true, true, true],
+  ["start([], {}); export { start as run }", true, true, true],
+  ["start([], {}); console.log({ start })", true, true, true],
+  ["start([], {}, { [key]: enabled })", true, true],
+  ["start([], {}, { __proto__: options })", true, true],
+  ["start([], {}, { ...options })", true, true],
+  ["start([], {}); start([], {}, { hash, deployment })", true, true],
+  ['start([], {}); import("@kasperrt/smolter/preact/client")', true, true],
+  [
+    'start([], {}); export * from "@kasperrt/smolter/preact/client"',
+    true,
+    true,
+    true,
+  ],
+] as const)(
+  "selects mount capabilities for %s",
+  async ([source, hash, recovery, indexed = false], context) => {
+    const root = await mkdtemp(join(tmpdir(), "smolter-mount-analysis-"));
+    context.onTestFinished(() => rm(root, { recursive: true, force: true }));
+    await writeFile(
+      join(root, "entry.ts"),
+      `import { mountApplication as start } from "@kasperrt/smolter/react/client"; ${source};`,
+    );
+    let selected: unknown;
+    await analyzePrefetch(root, undefined, (value) => {
+      selected = value;
+    });
+    expect(selected).toMatchObject({
+      hash,
+      recovery,
+      indexed,
+    });
   },
 );

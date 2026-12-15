@@ -1,14 +1,14 @@
-import type { DataArgs, Router } from "@smolter/core";
+import type { DataArgs, Route, Router } from "@smolter/core";
 import { createDataRouter, matchRoutes, safeWrapAsync } from "@smolter/core";
 import { errorData } from "@smolter/core/errors";
 import { namespace } from "@smolter/core/namespace";
 import { type DataResponse, normalizeResult } from "@smolter/core/responses";
-import { loadRouter } from "@smolter/server";
 import { deferredHydration } from "./deferred-hydration.ts";
-import { dispatchRoute, type ServerRoute } from "./dispatch.ts";
+import { dispatchMatched, type ServerRoute, serverPaths } from "./dispatch.ts";
 import { privateHeaders, privateResponse } from "./private-response.ts";
 import { progressiveDocument } from "./progressive-document.ts";
 import { requestPolicy } from "./request-policy.ts";
+import { requestRouter } from "./request-router.ts";
 import { resolveHydration, streamDocument } from "./stream-document.ts";
 
 const routeDataMarker = Symbol.for(`${namespace}.routeData`);
@@ -62,17 +62,14 @@ export async function renderDocument(
 ): Promise<Response> {
   const denied = requestPolicy(request);
   if (denied) return denied;
-  routes = routes.map((route) => ({
-    ...route,
-    path: route.routePath ?? route.path,
-  }));
-  const match = matchRoutes(routes, new URL(request.url).pathname);
+  const table = serverPaths(routes);
+  const match = matchRoutes(table, new URL(request.url).pathname);
   if (match && !match.route.default)
-    return dispatchRoute(request, routes, true);
+    return dispatchMatched(request, match, true);
   let actionResponse: Response | undefined;
   let actionData: unknown;
   if (request.method !== "GET" && request.method !== "HEAD") {
-    actionResponse = await dispatchRoute(request, routes, true);
+    actionResponse = await dispatchMatched(request, match, true);
     if (
       actionResponse.headers.has("Location") ||
       !actionResponse.headers.get("Content-Type")?.includes("application/json")
@@ -106,11 +103,10 @@ export async function renderDocument(
       })
     : Promise.resolve({ data: undefined, error: undefined });
   let redirectResponse: Response | undefined;
-  const prepared = routes.slice();
+  let module: Route | undefined;
   if (match) {
-    const matchIndex = routes.indexOf(match.route);
     const matchLoader = match.route.loader;
-    prepared[matchIndex] = {
+    module = {
       ...match.route,
       ErrorBoundary: match.route.ErrorBoundary ?? rootModule.ErrorBoundary,
       ...(matchLoader && {
@@ -137,7 +133,7 @@ export async function renderDocument(
   }
   const [rootState, loadedRouter] = await Promise.all([
     rootResult,
-    loadRouter(prepared, request),
+    requestRouter(table, request, { match, module }),
   ]);
   let router = loadedRouter;
   const rootError = rootState.error;
@@ -175,7 +171,7 @@ export async function renderDocument(
   const { data: stream, error: renderError } = await safeWrapAsync(() =>
     render({
       router,
-      routes,
+      routes: table as ServerRoute[],
       root,
       entry,
       rootError: Boolean(rootError),

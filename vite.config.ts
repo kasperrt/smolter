@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
-import manifest from "./package.json";
+import manifest from "./package.json" with { type: "json" };
 import { portableSources } from "./tooling/vite/portable-sources.ts";
 
 const source = resolve(".generated");

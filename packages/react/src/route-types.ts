@@ -1,9 +1,4 @@
-import type {
-  DataArgs,
-  RevalidationArgs,
-  Route,
-  Snapshot,
-} from "@smolter/core";
+import type { DataArgs, RevalidationArgs, Route } from "@smolter/core";
 import type { DataResponse } from "@smolter/core/responses";
 import type { ComponentType, ReactNode } from "./runtime.ts";
 
@@ -77,12 +72,7 @@ export interface RootModule {
   shouldRevalidate?: (args: RevalidationArgs) => boolean;
 }
 
-/** Serialized root data and route snapshot used to hydrate without repeating initial loaders. */
-export interface Hydration {
-  rootError?: boolean;
-  root: unknown;
-  snapshot: Snapshot;
-}
+export type { Hydration } from "@smolter/client/mount";
 
 /** Transform a data transport response using the current request context. */
 export type HandleDataRequestFunction = (

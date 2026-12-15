@@ -112,7 +112,7 @@ execFileSync(
   "pnpm",
   [
     "dlx",
-    "deno@2.9.6",
+    "deno@2.9.9",
     "install",
     "--node-modules-dir=auto",
     "--config",
@@ -130,7 +130,7 @@ const documentation: Documentation = JSON.parse(
     "pnpm",
     [
       "dlx",
-      "deno@2.9.6",
+      "deno@2.9.9",
       "doc",
       "--node-modules-dir=auto",
       "--json",
@@ -188,7 +188,7 @@ execFileSync(
   "pnpm",
   [
     "dlx",
-    "deno@2.9.6",
+    "deno@2.9.9",
     "publish",
     "--config",
     join(directory, "jsr.json"),

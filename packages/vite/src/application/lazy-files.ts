@@ -1,17 +1,18 @@
 import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { DiscoveredCapabilities, DiscoveredRoute } from "@smolter/core";
 import { dataSuffix } from "@smolter/core/namespace";
-import { flatRoutes } from "@smolter/files";
+import { flatRoutes, type RouteFile } from "@smolter/files";
 import type {
   DiscoveryManifestRoute,
   RouteDiscoveryManifest,
 } from "@smolter/server";
-import { type Plugin, transformWithOxc } from "vite";
+import type { Plugin } from "vite";
 import type { LazyRoutesAPI } from "../index.ts";
 import { configuredNamespace } from "../namespace.ts";
 import { within, writePrivateFile } from "../private-file.ts";
+import { routeModules } from "../route-modules.ts";
 
 interface ChunkMetadata {
   importedCss?: Set<string>;
@@ -59,6 +60,7 @@ export function lazyFiles(
   discovery?: RouteDiscoveryBuildOptions,
 ): Plugin {
   let root: string;
+  const sources = routeModules();
   const modules = new Map<string, string>();
   let suffix = dataSuffix();
   let building = false;
@@ -72,7 +74,10 @@ export function lazyFiles(
   return {
     name: "smolter-lazy-routes",
     enforce: "pre",
-    api: { routeDiscovery: Boolean(discovery) } satisfies LazyRoutesAPI,
+    api: {
+      routeDiscovery: Boolean(discovery),
+      sources,
+    } satisfies LazyRoutesAPI,
     configResolved(config) {
       root = resolve(config.root, directory);
       suffix = dataSuffix(configuredNamespace(config));
@@ -152,9 +157,11 @@ export function lazyFiles(
           if (!path) continue;
           routes.push({ path, ...collect(chunk.fileName) });
         }
-        const paths = [...modules.values()];
+        const order = new Map<string, number>();
+        for (const path of modules.values())
+          if (!order.has(path)) order.set(path, order.size);
         routes.sort(
-          (left, right) => paths.indexOf(left.path) - paths.indexOf(right.path),
+          (left, right) => order.get(left.path)! - order.get(right.path)!,
         );
         this.emitFile({
           type: "asset",
@@ -177,8 +184,12 @@ export function lazyFiles(
       const discovered = await flatRoutes(root, true);
       if (discovered instanceof Error) return this.error(discovered.message);
       const nested = discovered.some((route) => route.parentId);
-      const routes = nested ? discovered : await flatRoutes(root);
-      if (routes instanceof Error) return this.error(routes.message);
+      // A flat table needs neither a second directory walk nor layout metadata.
+      const routes: RouteFile[] = nested
+        ? discovered
+        : discovered
+            .filter((route) => !route.pathless)
+            .map(({ path, file }) => ({ path, file }));
       if (routes.some((route) => route.path.endsWith(suffix)))
         return this.error(
           `The ${suffix} suffix is reserved for data transport.`,
@@ -200,22 +211,18 @@ export function lazyFiles(
           current = current.parentId ? byId.get(current.parentId) : undefined;
         }
       }
-      const directory = await realpath(root);
+      const protectedIndexes = new Set(
+        routes
+          .filter((route) => route.index && protectedFiles.has(route.file))
+          .map((route) => route.parentId),
+      );
+      const transformed = await sources.table(routes, await realpath(root));
       const definitions: string[] = [];
-      for (const route of routes) {
+      for (const [index, route] of routes.entries()) {
         this.addWatchFile(route.file);
-        const canonical = await realpath(route.file);
-        const path = relative(directory, canonical);
-        if (
-          path.startsWith("..") ||
-          isAbsolute(path) ||
-          resolve(directory, path) !== canonical
-        )
-          return this.error("Forbidden client route module");
-        const source = await readFile(canonical, "utf8");
-        const transformed = await transformWithOxc(source, route.file);
-        const ast = this.parse(transformed.code);
-        const fields: Record<string, string | boolean> = {};
+        const ast = this.parse(transformed[index]);
+        let simple = true;
+        const fields: Record<string, string | boolean> = Object.create(null);
         for (const statement of ast.body) {
           if (statement.type === "ExportDefaultDeclaration") {
             fields.default = true;
@@ -233,19 +240,21 @@ export function lazyFiles(
                 : specifier.exported.value;
             fields[name] = true;
           }
+          if (statement.declaration?.type === "ClassDeclaration")
+            simple = false;
           if (statement.declaration?.type !== "VariableDeclaration") continue;
           for (const declaration of statement.declaration.declarations) {
-            if (declaration.id.type === "Identifier")
-              fields[declaration.id.name] = true;
+            if (declaration.id.type !== "Identifier") {
+              simple = false;
+              continue;
+            }
+            fields[declaration.id.name] = true;
           }
         }
         if (fields.id || fields.routePath)
           return this.error(
             `File routes derive identity and paths from filenames: remove id/routePath exports from ${route.file}. Use [.] for a literal dot.`,
           );
-        // Export discovery records capabilities, never routing configuration.
-        fields.path = route.path;
-        if (dataEndpoint) fields.dataEndpoint = dataEndpoint;
         const file = `${route.file.replaceAll("\\", "/")}?smolter-client`;
         const manifestRoute: DiscoveryManifestRoute = {
           path: route.path,
@@ -272,6 +281,22 @@ export function lazyFiles(
           "shouldRevalidate",
         ].filter((name) => fields[name]);
         const members = selected.map((name) => `${name}: $${name}`).join(", ");
+        // A namespace is safe only when every surviving export is used. Keep
+        // static destructuring for modules with unrelated exports or bindings.
+        const direct =
+          simple &&
+          Object.keys(fields).every(
+            (name) =>
+              name === "loader" || name === "action" || selected.includes(name),
+          );
+        const load = `import(${JSON.stringify(file)})`;
+        const importer = direct
+          ? `() => ${load}`
+          : `async () => { const {${members}} = await ${load}; return {${members}}; }`;
+        // Export discovery records capabilities, never routing configuration.
+        fields.path = route.path;
+        if (dataEndpoint) fields.dataEndpoint = dataEndpoint;
+        if (!dataEndpoint) delete fields.dataEndpoint;
         const capabilities = Object.fromEntries(
           [
             "path",
@@ -312,19 +337,17 @@ export function lazyFiles(
         manifestRoutes.push({ route: manifestRoute });
         if (fields.default) modules.set(file, String(fields.path));
         if (nested) {
-          const discoverIndex = routes.some(
-            (child) =>
-              child.parentId === route.id &&
-              child.index &&
-              protectedFiles.has(child.file),
-          );
+          const definition = {
+            ...manifestRoute,
+            ...(protectedIndexes.has(route.id) && { discoverIndex: true }),
+          };
           definitions.push(
-            `{ path: ${JSON.stringify(route.path)}, id: ${JSON.stringify(route.id)}, parentId: ${JSON.stringify(route.parentId)}, index: ${Boolean(route.index)}, pathless: ${Boolean(route.pathless)}, discoverIndex: ${discoverIndex}, lazy: async () => { const {${members}} = await import(${JSON.stringify(file)}); return {${members}}; } }`,
+            `{ ${JSON.stringify(definition).slice(1, -1)}, lazy: ${importer} }`,
           );
           continue;
         }
         definitions.push(
-          `lazyRoute(${JSON.stringify(capabilities)}, async () => { const {${members}} = await import(${JSON.stringify(file)}); return {${members}}; })`,
+          `lazyRoute(${JSON.stringify(capabilities)}, ${importer})`,
         );
       }
       return {

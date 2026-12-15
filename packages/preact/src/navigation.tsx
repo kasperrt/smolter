@@ -6,8 +6,12 @@ import {
 import { intentPrefetch } from "@smolter/core/intent";
 import { type PrefetchMode, prefetchLink } from "@smolter/core/link-prefetch";
 import { pendingLocation } from "@smolter/core/presentation";
-import { matchesLocation, navigationClick } from "@smolter/core/url";
-import { viewportPrefetch } from "@smolter/core/viewport";
+import {
+  matchesLocation,
+  navigationClick,
+  sameOrigin,
+} from "@smolter/core/url";
+import { useViewport } from "@smolter/core/viewport";
 import type { TargetedMouseEvent } from "preact";
 import type { ComponentProps, ReactNode } from "preact/compat";
 import { useRouter, useSnapshot } from "./context.ts";
@@ -82,17 +86,17 @@ export function Link(options: LinkProps): ReactNode {
   const router = useRouter();
   const current = new URL(useSnapshot("url"));
   const destination = resolveApplicationURL(new URL(to, current));
-  const internal =
-    destination.origin === current.origin &&
-    destination.protocol === current.protocol;
+  const internal = sameOrigin(current, destination);
   const preload = () => prefetchLink(router, destination, prefetchData);
-  const forwarded = "ref" in props ? props.ref : undefined;
-  const observe = useMemo(
-    () =>
-      prefetch === "viewport" && typeof viewportPrefetch === "function"
-        ? viewportPrefetch(preload, forwarded)
-        : undefined,
-    [router, destination.href, prefetchData, forwarded, prefetch],
+  // The plugin removes viewport work in non-viewport builds.
+  const observe = useViewport?.(
+    useMemo,
+    preload,
+    router,
+    destination.href,
+    prefetchData,
+    prefetch,
+    props,
   );
   if (
     !reloadDocument &&
@@ -104,9 +108,7 @@ export function Link(options: LinkProps): ReactNode {
   return createElement("a", {
     ...props,
     href: destination.href,
-    ...(prefetch === "viewport" &&
-      !reloadDocument &&
-      internal && { ref: observe }),
+    ...(observe && !reloadDocument && internal && { ref: observe }),
     onClick(event: TargetedMouseEvent<HTMLAnchorElement>) {
       props.onClick?.(event);
       if (reloadDocument || !navigationClick(event, event.currentTarget))
