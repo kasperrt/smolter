@@ -1,3 +1,4 @@
+import { restoreError } from "./errors.ts";
 import { dataSuffix } from "./namespace.ts";
 
 /** Parse an origin-form Node request target without accepting absolute-form or malformed URLs. */
@@ -50,4 +51,27 @@ export function dataTarget(
   if (normalized.origin !== url.origin || normalized.hash)
     return new Error("Invalid route URL");
   return normalized.pathname + normalized.search;
+}
+
+// A serialized failure or a thrown Response needs normalizing even when a
+// generated page has no browser loader and cannot return deferred data.
+export function transportResult(value: unknown) {
+  if (
+    value &&
+    typeof value === "object" &&
+    Object.hasOwn(value, "__routeError") &&
+    Object.keys(value).length === 1
+  )
+    return restoreError(Reflect.get(value, "__routeError"));
+  if (value instanceof Response) return readResponse(value);
+}
+
+async function readResponse(value: Response) {
+  if (value.headers.has("Location")) return value;
+  if (!value.ok)
+    return Object.assign(Error(await value.text()), {
+      status: value.status,
+      statusText: value.statusText,
+    });
+  return value.json();
 }

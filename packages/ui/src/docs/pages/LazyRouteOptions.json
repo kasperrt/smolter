@@ -1,0 +1,13 @@
+{
+  "slug": "LazyRouteOptions",
+  "title": "LazyRouteOptions",
+  "summary": "Declare a lazy route’s path, server operations and optional browser exports.",
+  "kind": "Types",
+  "sections": [
+    {
+      "title": "Available options",
+      "body": "path is required. id overrides the manual route identifier. loader and action enable server handlers. dataEndpoint selects an existing application-scoped endpoint. Set clientAction, meta, shouldRevalidate or ErrorBoundary to expose the corresponding module export. File routing infers paths and capabilities.",
+      "code": "import type { LazyRouteOptions } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const options = {\n  path: \"/items/:id\",\n  loader: true,\n  ErrorBoundary: true,\n} satisfies LazyRouteOptions;"
+    }
+  ]
+}

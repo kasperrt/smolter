@@ -1,4 +1,4 @@
-import { isUnsafeProtocol, navigationTarget } from "./environment.ts";
+import { navigationTarget, unsafeProtocol } from "./environment.ts";
 import type {
   Fetcher,
   NavigateOptions,
@@ -6,7 +6,7 @@ import type {
   Router,
   SubmitOptions,
 } from "./types.ts";
-import { internalURL } from "./url.ts";
+import { sameOrigin } from "./url.ts";
 
 /** Values accepted by programmatic route submissions. */
 export type Submission = FormData | HTMLFormElement | Record<string, unknown>;
@@ -79,16 +79,19 @@ export function submitForm(
   fetcher?: Fetcher,
 ): void {
   const action = submitter?.getAttribute("formaction") ?? options.action;
-  if (action !== undefined && URL.canParse(action, router.getSnapshot().url)) {
-    const resolved = new URL(action, router.getSnapshot().url);
-    if (isUnsafeProtocol(resolved.protocol)) {
-      event.preventDefault();
-      navigationTarget(resolved);
-    }
-  }
-  if (event.defaultPrevented || options.reloadDocument) return;
-  const target = internalURL(router.getSnapshot().url, action);
+  const current = new URL(router.getSnapshot().url);
+  const target = URL.parse(action ?? current, current);
   if (!target) return;
+  if (unsafeProtocol.test(target.protocol)) {
+    event.preventDefault();
+    navigationTarget(target);
+  }
+  if (
+    event.defaultPrevented ||
+    options.reloadDocument ||
+    !sameOrigin(target, current)
+  )
+    return;
   const data = new FormData(event.currentTarget, submitter);
   const method = submitter?.getAttribute("formmethod") ?? options.method;
   event.preventDefault();

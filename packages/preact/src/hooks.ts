@@ -29,36 +29,38 @@ export type ActionData<T> = T extends AnyDataFunction
   : T extends RouteModule
     ? RouteData<Extract<T["action"] | T["clientAction"], AnyDataFunction>>
     : RouteData<T>;
+function useRouteData(key: "data" | "actionData", route?: LoaderSource) {
+  const path = (route as Route | undefined)?.path;
+  return useSnapshot((snapshot) =>
+    path === undefined || path === snapshot.path ? snapshot[key] : undefined,
+  );
+}
+
 /** Pass a route for inference, or use useLoaderData<typeof loader>() in its module. */
 export function useLoaderData<T = RouteModule>(
   route?: T & LoaderSource,
 ): LoaderData<T> {
-  return useSnapshot(
-    "data",
-    (route as Route | undefined)?.path,
-  ) as LoaderData<T>;
+  return useRouteData("data", route) as LoaderData<T>;
 }
 
 /** Read the last page action result, optionally inferring its type from a route. */
 export function useActionData<T = RouteModule>(
   route?: T & LoaderSource,
 ): ActionData<T> | undefined {
-  return useSnapshot("actionData", (route as Route | undefined)?.path) as
-    | ActionData<T>
-    | undefined;
+  return useRouteData("actionData", route) as ActionData<T> | undefined;
 }
 
 /** Read path parameters for the active route. */
 export function useParams<
   T extends Snapshot["params"] = Snapshot["params"],
 >(): T {
-  return useSnapshot("params") as T;
+  return useSnapshot((state) => state.params) as T;
 }
 
 /** Read the current path, search, and hash together with the navigate function. */
 export function useLocation(): readonly [string, Router["navigate"]] {
   const router = useRouter();
-  const url = useSnapshot("url");
+  const url = useSnapshot((state) => state.url);
   return [url.replace(/^\w+:\/\/[^/]+/, ""), router.navigate];
 }
 

@@ -1,0 +1,13 @@
+{
+  "slug": "LoadedRoute",
+  "title": "LoadedRoute",
+  "summary": "Describe the module returned by a lazyRoute importer.",
+  "kind": "Types",
+  "sections": [
+    {
+      "title": "Route exports",
+      "body": "The module can provide a default view, client handlers, metadata, transition, revalidation policy and error boundary. Select optional capabilities with LazyRouteOptions. A browser import must exclude server-only dependencies.",
+      "code": "import type { LoadedRoute } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const loadSettings = (): Promise<LoadedRoute> => import(\"./Settings\");"
+    }
+  ]
+}

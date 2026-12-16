@@ -5,8 +5,9 @@ import { pathToFileURL } from "node:url";
 import type { DataArgs } from "@smolter/core";
 
 // Run against built modules so both versions use the same Node runtime without a TS loader.
-const moduleURL = (file: string) =>
-  pathToFileURL(resolve(process.argv[2] ?? "dist", file)).href;
+const dist =
+  process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "dist";
+const moduleURL = (file: string) => pathToFileURL(resolve(dist, file)).href;
 const { matchRoutes }: typeof import("@smolter/core/match") = await import(
   moduleURL("core/match.js")
 );
@@ -60,11 +61,13 @@ async function measure(name: string, work: Work, count = 16) {
 }
 
 console.log(process.version, process.platform, process.arch);
-const sizes = [4, 16, 256, 2048, 8192, 32768];
+const small = process.argv.includes("--small");
+const sizes = small ? [5, 10, 16, 17, 20] : [4, 16, 256, 2048, 8192, 32768];
 for (const count of sizes) {
   // Adjacent requests hit opposite halves, even for the shortest samples.
   const ids = Array.from({ length: count }, (_, i) => {
-    const id = (Math.floor(i / 2) * 1543) % (count / 2);
+    if (count % 2 && i === count - 1) return Math.floor(count / 2);
+    const id = (Math.floor(i / 2) * 1543) % Math.floor(count / 2);
     return i % 2 ? count - 1 - id : id;
   });
   const paths = ids.map((id) => `/products/group-${id}`);
@@ -82,9 +85,53 @@ for (const count of sizes) {
   }));
   const navigation = createRouter(routes);
   const router = createDataRouter(data);
+  const reads = createDataRouter(
+    routes.map(({ path }) => ({
+      path,
+      loader: ({ request }: DataArgs) => request.url,
+    })),
+  );
   const request = (i: number) =>
     new Request(`http://localhost${requests[i % count]}`);
-  await measure(`${count} first lookup`, (i) => {
+  if (small) {
+    const mixed = fixed.map((_, i) => ({
+      path: !i
+        ? "/"
+        : i === 1
+          ? "/account/settings"
+          : i % 3 === 2
+            ? `/docs/${i}/:slug`
+            : i % 3 === 1
+              ? `/products/:lang/${i}/edit`
+              : `/post-${i}`,
+    }));
+    const visits = ids.map((id) =>
+      mixed[id].path.replace(":lang", "en").replace(":slug", `section-${id}`),
+    );
+    const escaped = localizedRequests.map((path) =>
+      path.replace("/en/", "/n%C3%B8/"),
+    );
+    await measure(`${count} mixed`, (i) => {
+      const at = i % count;
+      assert.equal(matchRoutes(mixed, visits[at])?.route, mixed[ids[at]]);
+    });
+    await measure(`${count} escaped leading parameter`, (i) => {
+      const at = i % count;
+      const match = matchRoutes(localized, escaped[at]);
+      assert.equal(match?.route, localized[ids[at]]);
+      assert.equal(match.params.lang, "nø");
+    });
+    const queries = visits.map((path, i) => `${path}?page=${i}#content`);
+    const app = createRouter(mixed);
+    await measure(`${count} mixed navigation`, async (i) => {
+      const at = i % count;
+      await app.navigate(queries[at]);
+      assert.equal(app.getSnapshot().path, mixed[ids[at]].path);
+      assert.equal(app.getSnapshot().url, `http://localhost${queries[at]}`);
+    });
+    app.dispose();
+  }
+  await measure(`${count} shallow copy lookup`, (i) => {
     const index = i % count;
     assert.equal(
       matchRoutes(routes.slice(), requests[index])?.route,
@@ -120,6 +167,11 @@ for (const count of sizes) {
     await router.navigate(requests[i % count]);
     assert.equal(router.getSnapshot().data, String(i % count));
   });
+  await measure(`${count} request URL loader`, async (i) => {
+    const path = requests[i % count];
+    await reads.navigate(path);
+    assert.equal(reads.getSnapshot().data, `http://localhost${path}`);
+  });
   await measure(`${count} prefetch and navigate`, async (i) => {
     const url = requests[i % count];
     assert.equal((await router.prefetch(url)).data, String(i % count));
@@ -146,6 +198,14 @@ for (const count of sizes) {
     assert.equal(server.getSnapshot().data, String(i % count));
     server.dispose();
   });
+  if (small) {
+    await measure(`${count} SSR request URL`, async (i) => {
+      const incoming = request(i);
+      const server = await loadRouter(reads.routes, incoming);
+      assert.equal(server.getSnapshot().data, incoming.url);
+      server.dispose();
+    });
+  }
   await measure(`${count} SSR document`, async (i) => {
     const response = await renderApplication(
       request(i),
@@ -157,6 +217,7 @@ for (const count of sizes) {
   });
   navigation.dispose();
   router.dispose();
+  reads.dispose();
 }
 
 const rows = Array.from({ length: 1000 }, (_, id) => ({

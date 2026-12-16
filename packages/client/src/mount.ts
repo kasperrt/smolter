@@ -6,10 +6,19 @@ import {
   type Snapshot,
   safeWrapAsync,
 } from "@smolter/core";
-import { errorData } from "@smolter/core/errors";
+import {
+  deploymentRecovery,
+  documentHydration,
+  hashHistory,
+  prepareHandlers,
+  rootData,
+} from "@smolter/core/capabilities";
+import { restoreError } from "@smolter/core/errors";
 import { connectNavigation } from "@smolter/core/navigation";
-import { prepareRoutes } from "@smolter/core/prepare-routes";
+import { mapHandlers, prepareRoutes } from "@smolter/core/prepare-routes";
 import { retainRoute } from "@smolter/core/presentation";
+import { createStore } from "@smolter/core/store";
+import { transportResult } from "@smolter/core/transport";
 import {
   type DeploymentOptions,
   recoverDeployment,
@@ -17,12 +26,13 @@ import {
 } from "./deployment.ts";
 import { connectHashHistory, hashURL } from "./hash-history.ts";
 import { hydrationPayload, readHydration } from "./hydration.ts";
-import { deploymentRecovery, hashHistory } from "./mount-capabilities.ts";
 import { attachRootData } from "./root-data.ts";
 
 /** Browser hydration settings for hash history, deployment recovery and deferred-data timeout. */
 export interface MountApplicationOptions {
   hash?: boolean;
+  /** Set false to mount a client-only app in #root and skip reading a server document. */
+  hydrate?: boolean;
   deployment?: DeploymentOptions | null;
   /** Total initial deferred-data budget in integer milliseconds; not an inactivity timeout. Defaults to 8,000. */
   deferredTimeout?: number;
@@ -50,35 +60,42 @@ export async function prepareApplication(
 ) {
   const {
     hash = false,
+    hydrate = true,
     deployment = null,
     deferredTimeout,
     discover,
   } = typeof options === "boolean" ? { hash: options } : options;
   const initialURL =
     hashHistory && hash ? hashURL(location.hash) : new URL(location.href);
-  const routes = prepareRoutes(definitions);
-  const payload = hydrationPayload();
-  const initial = payload ? readHydration(payload, deferredTimeout) : undefined;
+  // Without client handlers the generated modules return only a view
+  // import or transport JSON. Neither contains deferred fields.
+  const routes = prepareHandlers
+    ? prepareRoutes(definitions, false, prepareHandlers)
+    : mapHandlers(definitions, (value) => transportResult(value) ?? value);
+  const payload = documentHydration && hydrate ? hydrationPayload() : undefined;
+  const initial =
+    documentHydration && payload
+      ? readHydration(payload, deferredTimeout)
+      : undefined;
   const hydration: Hydration | undefined = initial?.hydration;
-  if (hydration?.snapshot.error)
-    hydration.snapshot.error = Object.assign(
-      new Error(hydration.snapshot.error.message),
-      errorData(hydration.snapshot.error),
-    );
+  if (documentHydration && hydration?.snapshot.error)
+    hydration.snapshot.error =
+      restoreError(hydration.snapshot.error) ?? Error();
   const router = createDataRouter(routes, {
     browser: !hash,
     url: initialURL.href,
     ...(hydration && { hydrationData: hydration.snapshot }),
-    ...(discover && {
-      discover: {
-        attach: (table, host, cache) =>
-          discover.attach(table, host, cache, (found) =>
-            prepareRoutes([...found]),
-          ),
-      },
-    }),
+    ...(prepareHandlers &&
+      discover && {
+        discover: {
+          attach: (table, host, cache) =>
+            discover.attach(table, host, cache, (found) =>
+              prepareRoutes([...found]),
+            ),
+        },
+      }),
   });
-  if (initial) {
+  if (documentHydration && initial) {
     const dispose = router.dispose;
     router.dispose = () => {
       initial.dispose();
@@ -106,6 +123,8 @@ export async function prepareApplication(
   if (hashHistory && hash) connectHashHistory(router);
   retainRoute(router, flushSync);
   connectNavigation(router);
-  const rootStore = attachRootData(router, hydration?.root, rootModule);
+  const rootStore = rootData
+    ? attachRootData(router, hydration?.root, rootModule)
+    : createStore(hydration?.root);
   return { router, rootStore, hydration, payload };
 }

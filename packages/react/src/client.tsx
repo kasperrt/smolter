@@ -9,6 +9,7 @@ import {
   prepareApplication,
 } from "@smolter/client/mount";
 import type { Router } from "@smolter/core";
+import { documentHydration } from "@smolter/core/capabilities";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import type { AppRoute, RootModule } from "./route-types.ts";
@@ -42,14 +43,16 @@ export async function mountApplication(
     initialData: payload,
   };
   const target = document.getElementById("root");
-  const mounted = hydration
-    ? hydrateRoot(
-        document,
-        createElement(RouterApplication, { ...props, document: true }),
-      )
-    : target && createRoot(target);
+  const mounted =
+    documentHydration && hydration
+      ? hydrateRoot(
+          document,
+          createElement(RouterApplication, { ...props, document: true }),
+        )
+      : target && createRoot(target);
   if (mounted) {
-    if (!hydration) mounted.render(createElement(RouterApplication, props));
+    if (!documentHydration || !hydration)
+      mounted.render(createElement(RouterApplication, props));
     const cleanup = router.dispose;
     router.dispose = () => {
       mounted.unmount();

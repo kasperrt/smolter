@@ -41,7 +41,7 @@ export { useSnapshot };
 
 /** Read the current route error for an error boundary. */
 export function useRouteError(): Error | undefined {
-  return useSnapshot("error");
+  return useSnapshot((state) => state.error);
 }
 
 /** Read the current page navigation or submission state. */
@@ -88,7 +88,7 @@ export function useSubmit(): (
 
 /** Read the current router location as a URL. */
 export function useURLLocation(): HistoryLocation {
-  const href = useSnapshot("url");
+  const href = useSnapshot((state) => state.url);
   const snapshot = useNavigationSnapshot(useRouter<Router>());
   return useMemo(
     () =>
@@ -128,7 +128,7 @@ export function useSearchParams(): [
     options?: NavigateOptions,
   ) => void,
 ] {
-  const location = new URL(useSnapshot("url"));
+  const location = new URL(useSnapshot((state) => state.url));
   const navigate = useNavigate();
   const params = useMemo(
     () => new URLSearchParams(location.search),

@@ -171,7 +171,7 @@ export function applicationPlugins({
   };
   return [
     application,
-    browserBoundary(),
+    browserBoundary(framework),
     ...(splitRoutes
       ? [lazyFiles(directory, dataEndpoint, framework, routeDiscovery)]
       : []),

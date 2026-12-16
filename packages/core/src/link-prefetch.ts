@@ -1,3 +1,5 @@
+import { linkData } from "./capabilities.ts";
+import { attachDiscovery } from "./discovery-support.ts";
 import { safeWrapAsync } from "./errors.ts";
 import { matchRoutes } from "./match.ts";
 import type { NavigationRouter } from "./navigation-router.ts";
@@ -17,12 +19,13 @@ export function prefetchLink(
 ) {
   const prefetch = async () => {
     // Protected links are discovered (and authorized) before their module preloads.
-    await (router as Router).discover?.(destination.href);
+    if (typeof attachDiscovery === "function")
+      await (router as Router).discover?.(destination.href);
     const route = matchRoutes(router.routes, destination.pathname)?.route as
       | PreloadableRoute
       | undefined;
-    if (data) void (router as Router).prefetch?.(destination.href);
-    await route?.preload?.();
+    if (linkData && data) void (router as Router).prefetch?.(destination.href);
+    return route?.preload?.();
   };
   void safeWrapAsync(prefetch);
 }

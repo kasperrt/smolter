@@ -1,3 +1,4 @@
+import { browserHistory } from "./capabilities.ts";
 import { matchRoutes } from "./match.ts";
 import type {
   NavigateOptions,
@@ -6,7 +7,7 @@ import type {
   RouterOptions,
   Snapshot,
 } from "./types.ts";
-import { internalURL } from "./url.ts";
+import { sameOrigin } from "./url.ts";
 
 /** Navigation and subscriptions without the loader/action engine. */
 export type NavigationRouter = Pick<
@@ -29,35 +30,36 @@ export type NavigationRouterOptions = Pick<RouterOptions, "url" | "browser">;
 /** Create a route matcher and history store without data requests or fetchers. */
 export function createRouter(
   routes: readonly NavigationRoute[],
-  options: NavigationRouterOptions = {},
+  { browser: historyEnabled, url }: NavigationRouterOptions = {},
 ): NavigationRouter {
-  const browser = options.browser && typeof window !== "undefined";
+  const browser =
+    browserHistory && historyEnabled && typeof window !== "undefined";
   const listeners = new Set<() => void>();
   let users = 0;
-  const resolve = (url: URL): Snapshot => {
+  let snapshot: Snapshot;
+  let current: URL;
+  function update(url: URL) {
+    if (url.href === current?.href) return;
+    current = url;
     const match = matchRoutes(routes, url.pathname);
-    return {
+    snapshot = {
       url: url.href,
       path: match?.route.path,
       params: match?.params ?? {},
       state: "idle",
       loaded: true,
     };
-  };
-  let snapshot = resolve(
-    new URL(options.url ?? (browser ? location.href : "/"), "http://localhost"),
-  );
-  const update = (url: URL) => {
-    if (url.href === snapshot.url) return;
-    snapshot = resolve(url);
     for (const listener of listeners) listener();
-  };
+  }
+  update(new URL(url ?? (browser ? location.href : "/"), "http://localhost"));
   const pop = () => update(new URL(location.href));
-  const stop = () => {
+  function listen(on: boolean) {
     if (!browser) return;
-    removeEventListener("popstate", pop);
-    removeEventListener("hashchange", pop);
-  };
+    const change = on ? addEventListener : removeEventListener;
+    change("popstate", pop);
+    change("hashchange", pop);
+    if (on) pop();
+  }
   return {
     routes,
     getSnapshot: () => snapshot,
@@ -68,18 +70,14 @@ export function createRouter(
       };
     },
     start() {
-      if (!users++ && browser) {
-        addEventListener("popstate", pop);
-        addEventListener("hashchange", pop);
-        pop();
-      }
+      if (!users++) listen(true);
       return () => {
-        if (!--users) stop();
+        if (!--users) listen(false);
       };
     },
     async navigate(href: string, operation?: NavigateOptions) {
-      const url = internalURL(snapshot.url, href);
-      if (!url) return;
+      const url = URL.parse(href, current);
+      if (!url || !sameOrigin(url, current)) return;
       if (browser)
         history[operation?.replace ? "replaceState" : "pushState"](
           operation?.state ?? null,
@@ -90,7 +88,7 @@ export function createRouter(
     },
     dispose() {
       listeners.clear();
-      stop();
+      listen(false);
     },
   };
 }

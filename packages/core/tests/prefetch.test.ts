@@ -193,7 +193,7 @@ it("releases speculative-read protection after a synchronous submission failure"
   const loader = vi.fn(() => "fresh");
   const cache = dataPrefetch(
     [{ path: "/item", loader }],
-    () => "http://localhost/",
+    (href) => new URL(href, "http://localhost/"),
   );
   const failure = new Error("submission failed");
   await expect(
@@ -211,7 +211,7 @@ it("preserves a failed action Result and allows later speculative reads", async 
   const loader = vi.fn(() => "fresh");
   const cache = dataPrefetch(
     [{ path: "/item", loader }],
-    () => "http://localhost/",
+    (href) => new URL(href, "http://localhost/"),
   );
   const result = { error: new Error("Action rejected") };
   await expect(cache.submit(async () => result)).resolves.toBe(result);

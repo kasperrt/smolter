@@ -3,6 +3,81 @@ import { loadRouter } from "@smolter/server";
 import { expect, it, vi } from "vitest";
 import { deferred } from "../../../tooling/test/deferred.ts";
 
+it("keeps headers and cancellation scoped even when SSR first reads its request after loading", async (context) => {
+  const controller = new AbortController();
+  const input = new Request("https://app.example/items/1", {
+    signal: controller.signal,
+    headers: { "X-Session": "first" },
+  });
+  const args = deferred<DataArgs>();
+  const construct = vi.fn();
+  vi.stubGlobal(
+    "Request",
+    class extends Request {
+      constructor(...values: ConstructorParameters<typeof Request>) {
+        construct();
+        super(...values);
+      }
+    },
+  );
+  context.onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const router = await loadRouter(
+    [
+      {
+        path: "/items/:id",
+        loader(value) {
+          args.resolve(value);
+          return value.params.id;
+        },
+      },
+    ],
+    input,
+  );
+  context.onTestFinished(() => router.dispose());
+  expect(router.getSnapshot().data).toBe("1");
+  expect(construct).not.toHaveBeenCalled();
+  input.headers.set("X-Session", "second");
+  controller.abort(Error("closed"));
+  const captured = await args.promise;
+  expect(captured.request.headers.get("X-Session")).toBe("first");
+  expect(captured.request).toBe(captured.request);
+  expect(construct).toHaveBeenCalledTimes(1);
+  expect(captured.request.signal.reason).toBe(controller.signal.reason);
+  expect(captured.signal.reason).toBe(controller.signal.reason);
+  captured.request = input;
+  expect(captured.request).toBe(input);
+});
+
+it("preserves explicit request headers and cancellation on a directly invoked bound loader", async () => {
+  const controller = new AbortController();
+  const input = new Request("https://app.example/", {
+    headers: { "X-Session": "session", "X-Source": "original" },
+    signal: controller.signal,
+  });
+  const router = await loadRouter(
+    [{ path: "/", loader: ({ request }) => request }],
+    input,
+  );
+  const original = new Request("https://app.example/other", {
+    headers: { "X-Source": "caller" },
+  });
+  const scoped = await router.routes[0].loader!({
+    request: original,
+    params: {},
+    signal: original.signal,
+  });
+  expect(scoped).toBeInstanceOf(Request);
+  if (!(scoped instanceof Request)) throw Error("Missing bound request");
+  expect(scoped.headers.get("X-Source")).toBe("caller");
+  expect(scoped.headers.get("X-Session")).toBe("session");
+  expect(original.headers.has("X-Session")).toBe(false);
+  controller.abort();
+  expect(scoped.signal.reason).toBe(input.signal.reason);
+  router.dispose();
+});
+
 it("isolates credential-bearing SSR requests using the same route definitions", async () => {
   const started = deferred<void>();
   const release = deferred<void>();

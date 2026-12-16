@@ -5,7 +5,7 @@ const builtins = new Set(builtinModules.flatMap((id) => [id, `node:${id}`]));
 
 const forbiddenModules = [
   /(?:vite-browser-external|__vite-browser-external)/,
-  /\/node_modules\/(?:react|react-dom|react-router|react-router-dom)\//,
+  /\/node_modules\/react-router(?:-dom)?\//,
   /\/smolter\/dist\/(?:internal\/)?(?:server|vite|files)\//,
   /\/smolter\/packages\/(?:server|vite)\/src\//,
   /\/vite\/dist\/node\//,
@@ -13,7 +13,13 @@ const forbiddenModules = [
 ];
 
 /** Check emitted modules, after tree shaking, rather than import strings. */
-export function browserBoundary(): Plugin {
+export function browserBoundary(
+  framework: "react" | "preact" = "preact",
+): Plugin {
+  const forbidden =
+    framework === "react"
+      ? forbiddenModules
+      : [...forbiddenModules, /\/node_modules\/react(?:-dom)?\//];
   return {
     name: "smolter-browser-boundary",
     apply: "build",
@@ -27,8 +33,7 @@ export function browserBoundary(): Plugin {
         }
         for (const id of Object.keys(output.modules)) {
           const normalized = id.replaceAll("\\", "/");
-          if (!forbiddenModules.some((pattern) => pattern.test(normalized)))
-            continue;
+          if (!forbidden.some((pattern) => pattern.test(normalized))) continue;
           this.error(`Unexpected browser module in ${output.fileName}: ${id}`);
         }
       }

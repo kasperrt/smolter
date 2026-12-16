@@ -34,3 +34,22 @@ export function errorData(error: Error) {
       }),
   };
 }
+
+// Hydration, deferred failures and loader responses use the same wire format.
+// Never copy arbitrary keys, even when the payload looks like an Error.
+export function restoreError(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  const source = value as Record<string, unknown>;
+  if (typeof source.message !== "string") return;
+  const error = Error(source.message);
+  if (typeof source.name === "string") error.name = source.name;
+  if (typeof source.status === "number")
+    Object.assign(error, {
+      status: source.status,
+      ...(typeof source.statusText === "string" && {
+        statusText: source.statusText,
+      }),
+      ...(Object.hasOwn(source, "data") && { data: source.data }),
+    });
+  return error;
+}

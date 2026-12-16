@@ -9,6 +9,35 @@ interface OptionalPayload {
 
 import { deferred } from "../../../tooling/test/deferred.ts";
 
+it("observes deferred fields only on local handlers in a mixed file table", async () => {
+  let inspected = 0;
+  const later = deferred<string>();
+  const payload = {
+    get detail() {
+      inspected++;
+      return later.promise;
+    },
+  };
+  const router = createDataRouter(
+    prepareRoutes(
+      [
+        { path: "/server", clientLoader: () => payload },
+        { path: "/client", clientLoader: () => payload },
+      ],
+      false,
+      [false, true],
+    ),
+  );
+  onTestFinished(router.dispose);
+  await router.navigate("/server");
+  expect(router.getSnapshot().data).toBe(payload);
+  expect(inspected).toBe(0);
+  await router.navigate("/client");
+  expect(router.getSnapshot().data).toBe(payload);
+  expect(inspected).toBe(1);
+  later.resolve("ready");
+});
+
 it("commits client loader data without awaiting nested promises", async () => {
   const optional = deferred<string>();
   const payload = { optional: optional.promise, nested: [optional.promise] };

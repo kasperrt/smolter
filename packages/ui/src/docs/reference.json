@@ -15,7 +15,7 @@
     "entries": ["react", "preact", "react/nested", "preact/nested"],
     "kind": "API",
     "summary": "Create a route matcher and history store without data requests or fetchers.",
-    "signature": "function createRouter(\n  routes: readonly NavigationRoute[],\n  options: NavigationRouterOptions = {},\n): NavigationRouter;",
+    "signature": "function createRouter(\n  routes: readonly NavigationRoute[],\n  { browser: historyEnabled, url }: NavigationRouterOptions = {},\n): NavigationRouter;",
     "fields": [],
     "source": "packages/core/src/navigation-router.ts"
   },
@@ -1723,12 +1723,17 @@
     "entries": ["react/client", "preact/client"],
     "kind": "Types",
     "summary": "Browser hydration settings for hash history, deployment recovery and deferred-data timeout.",
-    "signature": "interface MountApplicationOptions {\n  hash?: boolean;\n  deployment?: DeploymentOptions | null;\n  /** Total initial deferred-data budget in integer milliseconds; not an inactivity timeout. Defaults to 8,000. */\n  deferredTimeout?: number;\n  /** Route discovery from virtual:smolter/routes; protected deep links are discovered before hydration. */\n  discover?: RouteDiscovery;\n}",
+    "signature": "interface MountApplicationOptions {\n  hash?: boolean;\n  /** Set false to mount a client-only app in #root and skip reading a server document. */\n  hydrate?: boolean;\n  deployment?: DeploymentOptions | null;\n  /** Total initial deferred-data budget in integer milliseconds; not an inactivity timeout. Defaults to 8,000. */\n  deferredTimeout?: number;\n  /** Route discovery from virtual:smolter/routes; protected deep links are discovered before hydration. */\n  discover?: RouteDiscovery;\n}",
     "fields": [
       {
         "name": "hash",
         "signature": "hash?: boolean;",
         "summary": ""
+      },
+      {
+        "name": "hydrate",
+        "signature": "hydrate?: boolean;",
+        "summary": "Set false to mount a client-only app in #root and skip reading a server document."
       },
       {
         "name": "deployment",
@@ -3002,5 +3007,118 @@
     "signature": "function withRouteDiscovery<R extends Route>(\n  resolve: RouteResolver<R>,\n): RouteDiscovery<R>;",
     "fields": [],
     "source": "packages/core/src/discovery.ts"
+  },
+  {
+    "slug": "requestRouteData",
+    "title": "requestRouteData",
+    "entries": ["react/client", "preact/client"],
+    "kind": "API",
+    "summary": "Read or submit a server route through the same-origin data transport.",
+    "signature": "function requestRouteData(\n  { request, signal }: DataArgs,\n  dataEndpoint?: string,\n): Promise<unknown>;",
+    "fields": [],
+    "source": "packages/client/src/index.ts"
+  },
+  {
+    "slug": "LazyRouteOptions",
+    "title": "LazyRouteOptions",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "Types",
+    "summary": "Lazy route path, server transport endpoint and available handler capabilities.",
+    "signature": "interface LazyRouteOptions extends ServerHandlers {\n  path: string;\n  id?: string;\n  clientAction?: boolean;\n  meta?: boolean;\n  shouldRevalidate?: boolean;\n  ErrorBoundary?: boolean;\n}",
+    "fields": [
+      {
+        "name": "path",
+        "signature": "path: string;",
+        "summary": ""
+      },
+      {
+        "name": "id",
+        "signature": "id?: string;",
+        "summary": ""
+      },
+      {
+        "name": "clientAction",
+        "signature": "clientAction?: boolean;",
+        "summary": ""
+      },
+      {
+        "name": "meta",
+        "signature": "meta?: boolean;",
+        "summary": ""
+      },
+      {
+        "name": "shouldRevalidate",
+        "signature": "shouldRevalidate?: boolean;",
+        "summary": ""
+      },
+      {
+        "name": "ErrorBoundary",
+        "signature": "ErrorBoundary?: boolean;",
+        "summary": ""
+      }
+    ],
+    "source": "packages/client/src/lazy-route.ts"
+  },
+  {
+    "slug": "PageModule",
+    "title": "PageModule",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "Types",
+    "summary": "Browser exports for a component-only page.",
+    "signature": "interface PageModule extends PageExports {\n  default: ComponentType;\n}",
+    "fields": [
+      {
+        "name": "default",
+        "signature": "default: ComponentType;",
+        "summary": ""
+      }
+    ],
+    "source": "packages/react/src/lazy-route.ts"
+  },
+  {
+    "slug": "LoadedRoute",
+    "title": "LoadedRoute",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "Types",
+    "summary": "Browser exports of a loaded route module.",
+    "signature": "type LoadedRoute = RouteModule & Pick<AppRoute, \"meta\">;",
+    "fields": [],
+    "source": "packages/react/src/lazy-route.ts"
+  },
+  {
+    "slug": "LazyAppRoute",
+    "title": "LazyAppRoute",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "Types",
+    "summary": "A lazily imported application route.",
+    "signature": "interface LazyAppRoute extends AppRoute {\n  resolveComponent: () => ComponentType | undefined;\n}",
+    "fields": [
+      {
+        "name": "resolveComponent",
+        "signature": "resolveComponent: () => ComponentType | undefined;",
+        "summary": ""
+      }
+    ],
+    "source": "packages/react/src/lazy-route.ts"
+  },
+  {
+    "slug": "lazyPage",
+    "title": "lazyPage",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "API",
+    "summary": "Import a view on demand, optionally calling a separately supplied loader or action.",
+    "signature": "function lazyPage(\n  path: string,\n  ...[importer, handlers]: PageSource<PageModule>\n): LazyAppRoute;",
+    "fields": [],
+    "source": "packages/react/src/lazy-route.ts"
+  },
+  {
+    "slug": "lazyRoute",
+    "title": "lazyRoute",
+    "entries": ["react/lazy-route", "preact/lazy-route"],
+    "kind": "API",
+    "summary": "Create a route that imports its module on demand and shares the import with intent prefetching.",
+    "signature": "function lazyRoute(\n  options: LazyRouteOptions,\n  importer: () => Promise<LoadedRoute>,\n): LazyAppRoute;",
+    "fields": [],
+    "source": "packages/react/src/lazy-route.ts"
   }
 ]

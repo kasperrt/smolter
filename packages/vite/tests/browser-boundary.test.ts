@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { browserBoundary } from "../src/application/browser-boundary.ts";
 
 interface FixtureOptions {
+  framework?: "react" | "preact";
   moduleId?: string;
   moduleSource?: string;
   ssr?: boolean;
@@ -27,7 +28,7 @@ function buildFixture(source: string, options: FixtureOptions = {}) {
   return build({
     configFile: false,
     logLevel: "silent",
-    plugins: [fixture, browserBoundary()],
+    plugins: [fixture, browserBoundary(options.framework)],
     build: {
       write: false,
       ssr: options.ssr,
@@ -39,6 +40,30 @@ function buildFixture(source: string, options: FixtureOptions = {}) {
     },
   });
 }
+
+it.each(["react", "react-dom"])(
+  "allows %s in a React application",
+  async (name) => {
+    await expect(
+      buildFixture('export { value } from "fixture";', {
+        framework: "react",
+        moduleId: `\0/fixture/node_modules/${name}/index.js`,
+      }),
+    ).resolves.toBeDefined();
+  },
+);
+
+it.each(["react-router", "react-router-dom"])(
+  "rejects %s in a React application",
+  async (name) => {
+    await expect(
+      buildFixture('export { value } from "fixture";', {
+        framework: "react",
+        moduleId: `\0/fixture/node_modules/${name}/index.js`,
+      }),
+    ).rejects.toThrow("Unexpected browser module");
+  },
+);
 
 it.each(["server", "vite", "files"])(
   "rejects emitted Smolter %s code in the browser",

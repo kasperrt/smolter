@@ -1,6 +1,7 @@
 import type { NavigateOptions, Router } from "@smolter/core";
 import {
   handoffDocument,
+  linkBase,
   resolveApplicationURL,
 } from "@smolter/core/environment";
 import { intentPrefetch } from "@smolter/core/intent";
@@ -84,7 +85,7 @@ export function Link(options: LinkProps): ReactNode {
     ...props
   } = options;
   const router = useRouter();
-  const current = new URL(useSnapshot("url"));
+  const current = new URL(useSnapshot(linkBase(to)));
   const destination = resolveApplicationURL(new URL(to, current));
   const internal = sameOrigin(current, destination);
   const preload = () => prefetchLink(router, destination, prefetchData);
@@ -92,11 +93,11 @@ export function Link(options: LinkProps): ReactNode {
   const observe = useViewport?.(
     useMemo,
     preload,
+    prefetch,
+    props,
     router,
     destination.href,
     prefetchData,
-    prefetch,
-    props,
   );
   if (
     !reloadDocument &&

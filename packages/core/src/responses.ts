@@ -3,22 +3,16 @@
  *
  * @module
  */
+
 import { namespace } from "./namespace.ts";
 import { resolveTree } from "./resolve.ts";
+import { transportResult } from "./transport.ts";
 
 /** Normalized route failure with an HTTP status, status text and optional response data. */
 export interface RouteError extends Error {
   status: number;
   statusText: string;
   data?: unknown;
-}
-
-interface RouteErrorPayload {
-  __routeError: unknown;
-}
-
-interface ErrorMessage {
-  message?: unknown;
 }
 
 /** Loader value paired with HTTP response metadata. */
@@ -72,41 +66,8 @@ export async function normalizeResult(
   value: unknown,
   resolveDeferred = true,
 ): Promise<unknown> {
-  if (
-    value &&
-    typeof value === "object" &&
-    Object.hasOwn(value, "__routeError") &&
-    Object.keys(value).length === 1
-  ) {
-    const raw = (value as RouteErrorPayload).__routeError;
-    if (
-      raw &&
-      typeof raw === "object" &&
-      typeof (raw as ErrorMessage).message === "string"
-    ) {
-      const source = raw as Record<string, unknown>;
-      const error = Error(source.message as string);
-      if (typeof source.name === "string") error.name = source.name;
-      if (typeof source.status === "number")
-        Object.assign(error, {
-          status: source.status,
-          ...(typeof source.statusText === "string" && {
-            statusText: source.statusText,
-          }),
-          ...(Object.hasOwn(source, "data") && { data: source.data }),
-        });
-      return error;
-    }
-  }
-  if (value instanceof Response) {
-    if (value.headers.has("Location")) return value;
-    if (!value.ok)
-      return Object.assign(Error(await value.text()), {
-        status: value.status,
-        statusText: value.statusText,
-      });
-    return value.json();
-  }
+  const response = transportResult(value);
+  if (response) return response;
   if (isRouteData(value)) value = value.value;
   return resolveDeferred ? resolveData(value) : value;
 }

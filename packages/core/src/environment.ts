@@ -1,4 +1,5 @@
 import type { NavigationRouter } from "./navigation-router.ts";
+import type { Snapshot } from "./types.ts";
 import { leaveTransition } from "./view-transition.ts";
 
 /** Application base URLs, navigation handoff and document-transition settings shared by browser integrations. */
@@ -17,6 +18,15 @@ export function configureApplication(
   environment: ApplicationEnvironment,
 ): void {
   applicationEnvironment = environment;
+}
+
+// A root-relative link only depends on the authority. Keep credentials,
+// protocol and port, and let custom resolvers observe the full location.
+export function linkBase(to: string) {
+  return ({ url }: Snapshot) =>
+    to[0] === "/" && !applicationEnvironment?.resolveURL
+      ? url.split("/", 3).join("/")
+      : url;
 }
 
 export function resolveApplicationURL(url: URL): URL {
@@ -56,12 +66,10 @@ export function leaveDocument(
   leave();
 }
 
-export function isUnsafeProtocol(protocol: string): boolean {
-  return /^(?:javascript|vbscript|data):$/.test(protocol);
-}
+export const unsafeProtocol = /^(?:javascript|vbscript|data):$/;
 
 export function navigationTarget(url: URL): URL {
-  if (isUnsafeProtocol(url.protocol))
+  if (unsafeProtocol.test(url.protocol))
     throw new TypeError("JavaScript navigation is not allowed");
   return url;
 }

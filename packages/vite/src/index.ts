@@ -1,11 +1,17 @@
 import { realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { resolve } from "node:path";
 import { dataSuffix } from "@smolter/core/namespace";
 import { flatRoutes } from "@smolter/files";
 import { type Plugin, type ViteDevServer } from "vite";
 import { configuredNamespace, namespaceConfig } from "./namespace.ts";
 import { prefetchSelection } from "./prefetch-plugin.ts";
-import { routeModules } from "./route-modules.ts";
+import {
+  isRouteFile,
+  remoteHandlers,
+  remoteImport,
+  routeExports,
+  routeModules,
+} from "./route-modules.ts";
 import { configureTransport } from "./transport.ts";
 
 export interface FileRouterOptions {
@@ -46,6 +52,7 @@ export function routerPlugin({
   let devServer: ViteDevServer | undefined;
   let suffix = dataSuffix();
   let discoveryEnabled = false;
+  let split = false;
   let sources: ReturnType<typeof routeModules>;
   const publicId = "virtual:smolter/routes";
   const virtualId = `\0${publicId}`;
@@ -62,7 +69,7 @@ export function routerPlugin({
         ssr: { noExternal: ["@kasperrt/smolter"] },
       };
     },
-    transform(code, id) {
+    transform(code, id, options) {
       if (
         /\/core\/(?:src\/)?discovery-support\.[jt]s$/.test(id) &&
         code.includes("@smolter/route-discovery")
@@ -70,7 +77,22 @@ export function routerPlugin({
         return discoveryEnabled
           ? code
           : "export const attachDiscovery = undefined;";
-      return prefetch.transform(code, id);
+      // Use the actual generated route exports, including re-exports. Load
+      // the virtual module once through Vite even if analysis finishes first.
+      return prefetch.transform(
+        code,
+        id,
+        split && !options?.ssr
+          ? async () => {
+              const { smolterClientHandlers } = (
+                await this.load({ id: virtualId })
+              ).meta;
+              return Array.isArray(smolterClientHandlers)
+                ? smolterClientHandlers
+                : smolterClientHandlers !== false;
+            }
+          : undefined,
+      );
     },
     configResolved(config) {
       // applicationPlugins({ routeDiscovery }) keeps router discovery support; other builds drop it.
@@ -79,6 +101,7 @@ export function routerPlugin({
       );
       const api = lazy?.api as LazyRoutesAPI | undefined;
       discoveryEnabled = Boolean(api?.routeDiscovery);
+      split = Boolean(api && !discoveryEnabled);
       sources = api?.sources ?? routeModules();
       suffix = dataSuffix(configuredNamespace(config));
       projectRoot = config.root;
@@ -202,48 +225,56 @@ export function routerPlugin({
         );
       const imports: string[] = [];
       const definitions: string[] = [];
+      let remote = false;
+      let serverRoute = false;
       const transformed = await sources.table(routes);
       for (const [index, route] of routes.entries()) {
         this.addWatchFile(route.file);
         const file = route.file.replaceAll("\\", "/");
         const ast = this.parse(transformed[index]);
-        const handlers: Record<string, boolean> = {};
-        for (const statement of ast.body) {
-          if (statement.type !== "ExportNamedDeclaration") continue;
-          const declared = statement.declaration;
-          const names = statement.specifiers.map((specifier) =>
-            specifier.exported.type === "Identifier"
-              ? specifier.exported.name
-              : specifier.exported.value,
+        const { simple, fields } = routeExports(ast);
+        if (fields.id || fields.routePath)
+          return this.error(
+            `File routes derive identity and paths from filenames: remove id/routePath exports from ${file}. Use [.] for a literal dot.`,
           );
-          if (declared?.type === "VariableDeclaration")
-            for (const item of declared.declarations)
-              if (item.id.type === "Identifier") names.push(item.id.name);
-          if (names.some((name) => name === "id" || name === "routePath"))
-            return this.error(
-              `File routes derive identity and paths from filenames: remove id/routePath exports from ${file}. Use [.] for a literal dot.`,
-            );
-          for (const specifier of statement.specifiers) {
-            const name =
-              specifier.exported.type === "Identifier"
-                ? specifier.exported.name
-                : specifier.exported.value;
-            if (name === "loader" || name === "action") handlers[name] = true;
-          }
-        }
+        const binding = "route" + index;
         imports.push(
-          `import * as route${index} from ${JSON.stringify(file + (options?.ssr ? "" : clientQuery))};`,
+          `import * as ${binding} from ${JSON.stringify(file + (options?.ssr ? "" : clientQuery))};`,
         );
+        // A namespace spread forces bundlers to materialize every export as
+        // a getter. Read each known browser binding once at table creation.
+        const browser = !options?.ssr && !devServer && simple;
+        let members = "..." + binding;
+        if (browser) {
+          members = Object.keys(fields)
+            .filter((name) => name !== "loader" && name !== "action")
+            .sort()
+            .map((name) => {
+              const key = JSON.stringify(name);
+              return `[${key}]:${binding}[${key}]`;
+            })
+            .join(", ");
+        }
+        const path = JSON.stringify(route.path);
+        const handlers = options?.ssr ? "" : remoteHandlers(fields);
+        if (
+          handlers &&
+          (!browser || fields.clientLoader || fields.clientAction)
+        ) {
+          serverRoute = true;
+          const module = browser ? `{ ${members} }` : binding;
+          definitions.push(
+            `serverRoute(${path}, ${module}, ${JSON.stringify({ loader: fields.loader, action: fields.action, dataEndpoint })})`,
+          );
+          continue;
+        }
+        remote ||= !!handlers;
         definitions.push(
-          options?.ssr || !Object.keys(handlers).length
-            ? `{ ...route${index}, path: ${JSON.stringify(route.path)} }`
-            : `serverRoute(${JSON.stringify(route.path)}, route${index}, ${JSON.stringify({ ...handlers, dataEndpoint })})`,
+          `{ ${[members, "path: " + path, handlers].filter(Boolean).join(", ")} }`,
         );
       }
-      if (
-        !options?.ssr &&
-        definitions.some((definition) => definition.startsWith("serverRoute("))
-      )
+      if (remote) imports.unshift(remoteImport(framework, dataEndpoint));
+      if (serverRoute)
         imports.unshift(
           `import { serverRoute } from "@kasperrt/smolter/${framework}/client";`,
         );
@@ -254,10 +285,7 @@ export function routerPlugin({
       prefetch.watch(server);
       server.watcher.add(root);
       const refresh = (file: string) => {
-        if (clientRoutes || serverRoutes) return;
-        const path = relative(root, file).replaceAll("\\", "/");
-        if (!/^(?:[^/]+\.[jt]sx?|[^/]+\/route\.[jt]sx?)$/.test(path)) return;
-        if (path.endsWith(".d.ts")) return;
+        if (clientRoutes || serverRoutes || !isRouteFile(root, file)) return;
         sources.files.clear();
         for (const environment of Object.values(server.environments)) {
           const module = environment.moduleGraph.getModuleById(virtualId);

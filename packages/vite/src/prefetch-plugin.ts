@@ -1,4 +1,5 @@
 import { safeWrapAsync } from "@smolter/core";
+import type { HandlerSelection } from "@smolter/core/capabilities";
 import type { ViteDevServer } from "vite";
 import {
   analyzePrefetch,
@@ -7,7 +8,10 @@ import {
   type PrefetchProject,
 } from "./prefetch-analysis.ts";
 
-import type { RoutingCapabilities } from "./transition-analysis.ts";
+import {
+  allRoutingCapabilities,
+  type RoutingCapabilities,
+} from "./transition-analysis.ts";
 
 type SelectedCapabilities = PrefetchCapabilities & RoutingCapabilities;
 
@@ -18,12 +22,7 @@ export function prefetchSelection() {
   let project: PrefetchProject | undefined;
   let watcher: ViteDevServer["watcher"] | undefined;
   const analyze = async () => {
-    let routing: RoutingCapabilities = {
-      transitions: true,
-      indexed: true,
-      hash: true,
-      recovery: true,
-    };
+    let routing: RoutingCapabilities = allRoutingCapabilities;
     const capabilities = await analyzePrefetch(
       root,
       (file) => watcher?.add(file),
@@ -43,15 +42,19 @@ export function prefetchSelection() {
       root = directory;
       routeDirectory = routes;
     },
-    async transform(code: string, id: string): Promise<string | undefined> {
+    async transform(
+      code: string,
+      id: string,
+      clientHandlers?: () => Promise<HandlerSelection>,
+    ): Promise<string | undefined> {
       const match =
-        /\/(?:core|client)\/(?:src\/)?(intent|viewport|prefetch|view-transition|route-index|mount-capabilities)\.[jt]s$/.exec(
+        /\/(?:core|client)\/(?:src\/)?(intent|viewport|prefetch|view-transition|route-index|capabilities)\.[jt]s$/.exec(
           id,
         );
       if (!match) return;
       // Dev can accept arbitrarily many newly added routes. No build-time
       // analysis is needed on this early dependency in the import graph.
-      const mount = match[1] === "mount-capabilities";
+      const mount = match[1] === "capabilities";
       if ((mount || match[1] === "route-index") && watcher) return;
       const transition = match[1] === "view-transition";
       const name =
@@ -70,8 +73,11 @@ export function prefetchSelection() {
         if (!data) throw error;
         selected ??= data;
       }
-      if (mount)
-        return `export const hashHistory = ${selected.hash}, deploymentRecovery = ${selected.recovery};`;
+      if (mount) {
+        const prepare =
+          selected.dynamicRoutes || !clientHandlers || (await clientHandlers());
+        return `export const browserHistory = ${selected.browser}, hashHistory = ${selected.hash}, deploymentRecovery = ${selected.recovery}, rootData = ${selected.rootData}, documentHydration = ${selected.hydrate}, prepareHandlers = ${JSON.stringify(prepare)}, linkData = ${selected.data};`;
+      }
       if (match[1] === "route-index")
         return selected.indexed
           ? code.replace(marker, "")

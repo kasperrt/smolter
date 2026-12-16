@@ -1,3 +1,4 @@
+import { rootView } from "@smolter/core/presentation";
 import { createStore } from "@smolter/core/store";
 import { RouterProvider } from "./context.ts";
 import { Outlet } from "./outlet.ts";
@@ -30,19 +31,10 @@ export function RouterApplication({
     store.getSnapshot,
     store.getSnapshot,
   );
-  const getRoot = () => {
-    const snapshot = props.router.getSnapshot();
-    return (
-      props.rootModule?.[
-        snapshot.error &&
-        (props.rootError ||
-          !props.routes.find((item) => item.path === snapshot.path)
-            ?.ErrorBoundary)
-          ? "ErrorBoundary"
-          : "default"
-      ] ?? Outlet
-    );
-  };
+  const getRoot = () =>
+    props.rootModule?.[
+      rootView(props.router.getSnapshot(), props.routes, props.rootError)
+    ] ?? Outlet;
   const Root = useSyncExternalStore(props.router.subscribe, getRoot, getRoot);
   const Layout = props.rootModule?.Layout;
   const children = createElement(Root);

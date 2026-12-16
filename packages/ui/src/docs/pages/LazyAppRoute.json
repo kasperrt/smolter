@@ -1,0 +1,13 @@
+{
+  "slug": "LazyAppRoute",
+  "title": "LazyAppRoute",
+  "summary": "A route with a component that becomes available after its module loads.",
+  "kind": "Types",
+  "sections": [
+    {
+      "title": "Preloading a view",
+      "body": "Both lazyPage and lazyRoute return LazyAppRoute. resolveComponent returns the imported component once it is available. Preload starts the import without calling a route loader or action.",
+      "code": "import { lazyPage, type LazyAppRoute } from \"@kasperrt/smolter/preact/lazy-route\";\n\nconst about: LazyAppRoute = lazyPage(\"/about\", () => import(\"./About\"));\nawait about.preload?.();\nconst About = about.resolveComponent();"
+    }
+  ]
+}

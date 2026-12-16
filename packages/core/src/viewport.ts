@@ -1,22 +1,25 @@
 type Memo = <T>(create: () => T, dependencies: readonly unknown[]) => T;
 
+type Ref =
+  | ((node: HTMLAnchorElement | null) => unknown)
+  | {
+      current: HTMLAnchorElement | null;
+    };
+
 interface LinkRef {
-  ref?: unknown;
+  ref?: Ref | null;
 }
 
-export function useViewport(
+export function useViewport<Props extends object>(
   useMemo: Memo,
   load: () => void,
-  router: unknown,
-  href: string,
-  data: boolean,
   mode: string,
-  props: object,
+  { ref }: Props & LinkRef,
+  ...dependencies: unknown[]
 ) {
-  const { ref } = props as LinkRef;
   return useMemo(
-    () => (mode === "viewport" ? viewportPrefetch(load, ref) : undefined),
-    [router, href, data, ref, mode],
+    () => mode === "viewport" && viewportPrefetch(load, ref),
+    [ref, mode, ...dependencies],
   );
 }
 
@@ -25,36 +28,33 @@ export function useViewport(
  */
 export function viewportPrefetch(
   load: () => void,
-  forwarded?: unknown,
+  forwarded?: Ref | null,
 ): (element: HTMLAnchorElement | null) => void {
+  const set =
+    typeof forwarded === "function"
+      ? forwarded
+      : (node: HTMLAnchorElement | null) => {
+          if (forwarded) forwarded.current = node;
+        };
   let cleanup: (() => void) | undefined;
   return (element: HTMLAnchorElement | null) => {
     cleanup?.();
     cleanup = undefined;
     if (!element) return;
-    const set = (node: HTMLAnchorElement | null) => {
-      if (typeof forwarded === "function") return forwarded(node);
-      if (forwarded && typeof forwarded === "object" && "current" in forwarded)
-        forwarded.current = node;
-    };
     const release = set(element);
-    let active = true;
-    const observer =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver((entries) => {
-            if (!active || !entries.some((entry) => entry.isIntersecting))
-              return;
-            active = false;
-            observer?.disconnect();
-            load();
-          })
-        : undefined;
+    let observer: IntersectionObserver | undefined =
+      globalThis.IntersectionObserver &&
+      new IntersectionObserver((entries) => {
+        if (!observer || !entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        observer = undefined;
+        load();
+      });
     observer?.observe(element);
     cleanup = () => {
-      active = false;
       observer?.disconnect();
-      if (typeof release === "function") return void release();
-      set(null);
+      observer = undefined;
+      typeof release === "function" ? release() : set(null);
     };
   };
 }

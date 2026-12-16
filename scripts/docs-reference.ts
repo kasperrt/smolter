@@ -51,6 +51,8 @@ for (const entry of [
   "preact/discovery",
   "react/client",
   "preact/client",
+  "react/lazy-route",
+  "preact/lazy-route",
   "preact/document",
   "react/document",
   "react/server",

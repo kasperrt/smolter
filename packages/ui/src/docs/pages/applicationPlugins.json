@@ -1,7 +1,7 @@
 {
   "slug": "applicationPlugins",
   "title": "applicationPlugins",
-  "summary": "Install the optional Preact application Vite integration.",
+  "summary": "Install the React or Preact application integration for Vite.",
   "kind": "API",
   "sections": [
     {
@@ -11,18 +11,23 @@
     },
     {
       "title": "Returns",
-      "body": "Returns a Plugin array including flat route discovery, server export filtering, Preact aliases, lazy routes and development HTTP handling.",
+      "body": "Returns Vite plugins for route discovery, server export filtering, the selected renderer, lazy routes and development HTTP handling.",
       "code": ""
     },
     {
       "title": "Usage",
-      "body": "Install the optional Preact application Vite integration.",
+      "body": "Import applicationPlugins from the matching renderer’s /vite entry.",
       "code": "export default defineConfig({\n  plugins: applicationPlugins({ directory: \"src/routes\" }),\n});"
     },
     {
       "title": "Behavior and limits",
       "body": "The default SSR integration loads src/entry.server.tsx and starts src/entry.client.tsx. ssr: false supports browser-only apps. Production browser builds reject imported *.server.ts/js modules anywhere in the project, including raw imports; SSR builds can use them. This guard does not replace keeping secrets out of ordinary browser modules or restricting development-server access. See the virtual routes guide; these plugins do not create a production Express server.",
       "code": ""
+    },
+    {
+      "title": "Client-only builds",
+      "body": "Disabling server middleware with ssr: false still supports documents generated elsewhere. If the browser always starts from an empty #root, opt out of hydration explicitly in the client entry.",
+      "code": "import routes from \"virtual:smolter/routes\";\nimport { mountApplication } from \"@kasperrt/smolter/react/client\";\n\nawait mountApplication(routes, undefined, { hydrate: false });"
     },
     {
       "title": "Renderer selection",
