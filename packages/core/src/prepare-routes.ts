@@ -7,8 +7,24 @@ type AppRoute = Route & { routePath?: string; preload?: () => Promise<void> };
 export function prepareRoutes(
   routes: AppRoute[],
   preserveDeferred = false,
+  clientHandlers: true | readonly boolean[] = true,
 ): AppRoute[] {
-  return routes.map((route) => {
+  return mapHandlers(routes, async (value, clientLoader, index) => {
+    const local = clientHandlers === true || clientHandlers[index] !== false;
+    const data = await normalizeResult(
+      value,
+      local && !preserveDeferred && !clientLoader,
+    );
+    if (local && clientLoader) observeDeferred(data);
+    return data;
+  });
+}
+
+export function mapHandlers(
+  routes: AppRoute[],
+  normalize: (value: unknown, clientLoader: boolean, index: number) => unknown,
+): AppRoute[] {
+  return routes.map((route, index) => {
     const wrapped: AppRoute = {
       ...route,
       path: route.routePath ?? route.path,
@@ -26,12 +42,11 @@ export function prepareRoutes(
         const { error } = await safeWrapAsync(async () => {
           value = await handler(args);
         });
-        value = await normalizeResult(
+        return normalize(
           error ? error.cause : value,
-          !preserveDeferred && key !== "clientLoader",
+          key === "clientLoader",
+          index,
         );
-        if (key === "clientLoader") observeDeferred(value);
-        return value;
       };
     }
     return wrapped;

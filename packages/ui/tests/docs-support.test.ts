@@ -29,6 +29,13 @@ it("distinguishes renderer, browser, server and partial integration support", ()
       (s) => s.level,
     ),
   ).toEqual(["yes", "partial", "yes", "partial"]);
+  expect(
+    pageSupport({
+      ...page,
+      slug: "lazyPage",
+      entries: ["react/lazy-route", "preact/lazy-route"],
+    }).map((s) => s.level),
+  ).toEqual(["yes", "partial", "yes", "partial"]);
   expect(pageSupport({ ...page, slug: "server-rendering" })[1].level).toBe(
     "yes",
   );

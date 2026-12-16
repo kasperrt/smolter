@@ -59,7 +59,7 @@ For an existing Vite app, update Smolter and the development server together.
 Use matching client and server builds when deploying an SSR app.
 
 ```sh
-pnpm add @kasperrt/smolter@0.6.2
+pnpm add @kasperrt/smolter@0.6.3
 pnpm add -D vite@latest
 ```
 
@@ -668,12 +668,28 @@ actions, fetchers and revalidation. Both are named exports from
 `@kasperrt/smolter/preact` and `/react`. No extra package or plugin is required.
 The production bundler can remove the data engine when only `createRouter` is used.
 
-Smolter’s Vite plugins also analyze direct `mountApplication` calls. With the
-default options, production builds can omit hash history and deployment recovery.
-Spreads and dynamic options keep both available. Small, statically known tables
-can omit the route index. General-purpose exports keep it so they can handle
-large tables. Reuse a route array across lookups to benefit from the index.
-Request headers, parameters and data stay local to each request.
+For a small file-routed application, pass the generated table directly to
+`mountApplication`. Vite can omit the index for known small tables, skip root
+revalidation when the root has no `loaderPath`, and remove unused hash history
+and deployment recovery. A plain server read can start while its page chunk
+downloads. Actions still wait for the import to succeed. In a fixed flat
+table, only pages with browser handlers need to check for deferred values.
+Dynamic routes keep the full data handling path.
+
+Hydration is enabled by default, including when a separate server provides the
+HTML. If the browser always starts with an empty `<div id="root"></div>`, use
+the same explicit option in React or Preact to omit document hydration.
+
+```ts
+import routes from "virtual:smolter/routes";
+import { mountApplication } from "@kasperrt/smolter/react/client";
+
+await mountApplication(routes, undefined, { hydrate: false });
+```
+
+Run `pnpm benchmark --small` and `pnpm benchmark:vite --small` to measure
+5, 10, 16, 17 and 20 routes. The [small app measurements](https://github.com/kasperrt/smolter/blob/v0.6.3/packages/integration-tests/tests/reproductions/small-route-performance.md)
+separate production entry sizes, split chunks, router operations and browser timings.
 
 `pnpm size` regenerates this comparison table using identical minifiers.
 The [feature selector](https://kasperrt.github.io/smolter/docs/bundle-size/)
@@ -689,18 +705,18 @@ a claim of identical features.
 | --- | ---: |
 | `React Router 8.5.1: declarative routing subset` | 13012 |
 | `React Router 8.5.1: data routing subset` | 30841 |
-| `React: routing-only named exports` | 2212 |
-| `Preact: routing-only named exports` | 2207 |
-| `@kasperrt/smolter/react` | 6575 |
-| `@kasperrt/smolter/preact` | 7196 |
-| `@kasperrt/smolter/react + server transport (named client exports)` | 8407 |
-| `@kasperrt/smolter/preact + server transport` | 9037 |
-| `@kasperrt/smolter/react + client + document (application)` | 12065 |
-| `@kasperrt/smolter/react + client + document + lazy-route` | 12385 |
-| `@kasperrt/smolter/preact + client + document (application without lazy routes)` | 12699 |
-| `@kasperrt/smolter/preact + client + document + lazy-route (file-routed application)` | 13014 |
-| `React: common routing/data exports` | 4391 |
-| `Preact: common routing/data exports` | 4380 |
+| `React: routing-only named exports` | 2209 |
+| `Preact: routing-only named exports` | 2204 |
+| `@kasperrt/smolter/react` | 6788 |
+| `@kasperrt/smolter/preact` | 7455 |
+| `@kasperrt/smolter/react + server transport (named client exports)` | 8660 |
+| `@kasperrt/smolter/preact + server transport` | 9333 |
+| `@kasperrt/smolter/react + client + document (application)` | 12308 |
+| `@kasperrt/smolter/react + client + document + lazy-route` | 12752 |
+| `@kasperrt/smolter/preact + client + document (application without lazy routes)` | 12977 |
+| `@kasperrt/smolter/preact + client + document + lazy-route (file-routed application)` | 13417 |
+| `React: common routing/data exports` | 4614 |
+| `Preact: common routing/data exports` | 4604 |
 | `wouter 3.13.0: routing subset (Router, Route, Switch, Link, useParams, useLocation)` | 2854 |
 | `wouter-preact 3.13.0: same routing subset` | 2211 |
 | `wouter@3.13.0` | 3091 |

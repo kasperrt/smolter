@@ -1,7 +1,7 @@
 {
   "slug": "mountApplication",
   "title": "mountApplication",
-  "summary": "Mount a Preact route application or hydrate an existing server-rendered document.",
+  "summary": "Mount a React or Preact application in #root or hydrate an existing server-rendered document.",
   "kind": "API",
   "sections": [
     {
@@ -21,12 +21,12 @@
     },
     {
       "title": "Client-only application",
-      "body": "Provide a root element in the HTML document. Manually registered routes work without a file-router plugin. Keep route components and client handlers in their normal route modules.",
-      "code": "import { defineRoute } from \"@kasperrt/smolter/preact\";\nimport { mountApplication } from \"@kasperrt/smolter/preact/client\";\nimport * as home from \"./routes/_index/route\";\nimport * as tasks from \"./routes/tasks/route\";\n\nconst routes = [\n  defineRoute(\"/\", home),\n  defineRoute(\"/tasks\", tasks),\n];\n\nconst router = await mountApplication(routes);\n\n// The HTML entry must contain <div id=\"root\"></div>.\nawait router.navigate(\"/tasks\");"
+      "body": "Hydration defaults to true. Set hydrate to false only when the document provides an empty #root and no server-rendered application. Smolter then skips #smolter-data and renders into #root. A direct literal option lets Vite remove unused hydration code. Keep the default for SSR and prerendered pages, including HTML from a separate server. Manual route arrays and virtual routes are both supported.",
+      "code": "import { defineRoute } from \"@kasperrt/smolter/preact\";\nimport { mountApplication } from \"@kasperrt/smolter/preact/client\";\nimport * as home from \"./routes/_index/route\";\nimport * as tasks from \"./routes/tasks/route\";\n\nconst routes = [\n  defineRoute(\"/\", home),\n  defineRoute(\"/tasks\", tasks),\n];\n\nconst router = await mountApplication(routes, undefined, { hydrate: false });\n\n// The HTML entry must contain <div id=\"root\"></div>.\nawait router.navigate(\"/tasks\");"
     },
     {
       "title": "Server-rendered document",
-      "body": "When a non-empty #smolter-data script exists, mounting reads its Hydration payload, restores serialized errors, and hydrates the document rather than rendering into #root. Use the matching server and browser route modules and root layout. Scripts emits the bootstrap payload for renderApplication. Keep server handlers out of the browser root module and use the file-router integration to split server route exports.",
+      "body": "With hydration enabled, when a non-empty #smolter-data script exists, mounting reads its Hydration payload, restores serialized errors, and hydrates the document rather than rendering into #root. Use the matching server and browser route modules and root layout. Scripts emits the bootstrap payload for renderApplication. Keep server handlers out of the browser root module and use the file-router integration to split server route exports.",
       "code": ""
     },
     {

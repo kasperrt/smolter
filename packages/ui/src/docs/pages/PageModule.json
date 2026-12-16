@@ -1,0 +1,13 @@
+{
+  "slug": "PageModule",
+  "title": "PageModule",
+  "summary": "Describe the component-only browser import used by lazyPage.",
+  "kind": "Types",
+  "sections": [
+    {
+      "title": "Browser exports",
+      "body": "Export a default component that accepts no required props. An optional viewTransition can coordinate navigation. Supply data handlers separately to lazyPage. Use LoadedRoute for modules that define client handlers, metadata, a revalidation policy or an error boundary.",
+      "code": "import type { PageModule } from \"@kasperrt/smolter/preact/lazy-route\";\n\nexport const loadPage = (): Promise<PageModule> => import(\"./About\");"
+    }
+  ]
+}

@@ -13,7 +13,9 @@ import { pathToFileURL } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { build, createServer, type InlineConfig } from "vite";
 
-const dist = resolve(process.argv[2] ?? "dist");
+const dist = resolve(
+  process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "dist",
+);
 const { safeWrapAsync }: typeof import("@smolter/core") = await import(
   pathToFileURL(join(dist, "core/errors.js")).href
 );
@@ -84,10 +86,11 @@ async function visit() {
   await writeFile(edited, original);
   return data!;
 }
-async function compile(mount?: Framework) {
+async function compile(mount?: Framework, pages = 1, eager = false) {
   const before = performance.now();
   const output = await build({
     ...config(mount),
+    ...(eager && mount && { plugins: [plugins[mount].fileRouter()] }),
     build: {
       write: false,
       minify: true,
@@ -107,7 +110,7 @@ async function compile(mount?: Framework) {
   assert.ok(!code.includes("SERVER_ONLY"));
   assert.equal(
     chunks.filter((chunk) => chunk.isDynamicEntry).length,
-    mount ? 1 : count,
+    eager ? 0 : mount ? pages : count,
   );
   return {
     built,
@@ -118,6 +121,87 @@ async function compile(mount?: Framework) {
     ),
     code,
   };
+}
+async function smallApplications() {
+  for (const pages of [5, 10, 16, 17, 20]) {
+    for (const scenario of ["views", "server", "client"]) {
+      await rm(directory, { recursive: true });
+      await mkdir(directory);
+      for (let i = 0; i < pages; i++) {
+        const name = !i ? "_index" : i === 1 ? "items.$id" : `section-${i}`;
+        const handlers =
+          i !== 1 || scenario === "views"
+            ? ""
+            : scenario === "server"
+              ? 'export {loader, action} from "../server.ts";'
+              : 'export const clientLoader = ({params}) => ({ id: params.id, detail: Promise.resolve("loaded") });';
+        await writeFile(
+          join(directory, `${name}.ts`),
+          `${handlers} export default function Page() {return "Section ${i}"}`,
+        );
+      }
+      for (const framework of ["react", "preact"] as const) {
+        const factory =
+          scenario === "views" ? "createRouter" : "createDataRouter";
+        const renderer =
+          framework === "react"
+            ? 'import {createRoot} from "react-dom/client"; createRoot(root).render(app);'
+            : 'import {render} from "preact"; render(app, root);';
+        await writeFile(
+          entry,
+          `import routes from "virtual:smolter/routes";
+          import { ${factory}, RouterProvider, Link, Routes } from "@kasperrt/smolter/${framework}";
+          import { createElement as h } from "${framework}";
+          const router = ${factory}(routes, { browser: true });
+          const root = document.getElementById("root");
+          const app = h(RouterProvider, { router }, h("main", null,
+            h(Link, { to: "/items/1" }, "Item"), h(Routes)));
+          ${renderer}`,
+        );
+        const eager = await compile(framework, pages, true);
+        assert.ok(eager.code.includes("/items/:id"));
+        assert.equal(eager.total, Buffer.byteLength(eager.initial));
+        console.log(
+          framework,
+          pages,
+          scenario,
+          "eager entry [raw, gzip, brotli]",
+          sizes(eager.initial),
+        );
+        for (const hydrate of [true, false]) {
+          await writeFile(
+            entry,
+            `import routes from "virtual:smolter/routes";
+          import { mountApplication } from "@kasperrt/smolter/${framework}/client";
+          import { Link, Outlet } from "@kasperrt/smolter/${framework}";
+          import { createElement } from "${framework}";
+          function App() {
+            return createElement("main", null,
+              createElement(Link, { to: "/items/1" }, "Item"), createElement(Outlet));
+          }
+          function Layout({children}) {
+            return createElement("html", null, createElement("body", null, children));
+          }
+          mountApplication(routes, { default: App, Layout }${hydrate ? "" : ", { hydrate: false }"});`,
+          );
+          const result = await compile(framework, pages);
+          assert.ok(result.code.includes("/items/:id"));
+          if (scenario === "client")
+            assert.ok(result.code.includes("clientLoader"));
+          console.log(
+            framework,
+            pages,
+            scenario,
+            hydrate ? "default" : "client-only",
+            "entry [raw, gzip, brotli]",
+            sizes(result.initial),
+            "combined",
+            sizes(result.code),
+          );
+        }
+      }
+    }
+  }
 }
 const { error } = await safeWrapAsync(async () => {
   await mkdir(directory, { recursive: true });
@@ -131,8 +215,9 @@ const { error } = await safeWrapAsync(async () => {
   );
   await writeFile(
     join(root, "src/server.ts"),
-    'export const loader = () => "SERVER_ONLY";',
+    'export const loader = () => "SERVER_ONLY"; export const action = loader;',
   );
+  if (process.argv.includes("--small")) return smallApplications();
   await Promise.all(
     Array.from({ length: count }, (_, i) =>
       writeFile(

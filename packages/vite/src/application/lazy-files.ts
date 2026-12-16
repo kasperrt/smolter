@@ -12,7 +12,12 @@ import type { Plugin } from "vite";
 import type { LazyRoutesAPI } from "../index.ts";
 import { configuredNamespace } from "../namespace.ts";
 import { within, writePrivateFile } from "../private-file.ts";
-import { routeModules } from "../route-modules.ts";
+import {
+  remoteHandlers,
+  remoteImport,
+  routeExports,
+  routeModules,
+} from "../route-modules.ts";
 
 interface ChunkMetadata {
   importedCss?: Set<string>;
@@ -218,39 +223,12 @@ export function lazyFiles(
       );
       const transformed = await sources.table(routes, await realpath(root));
       const definitions: string[] = [];
+      const clientHandlers: boolean[] = [];
+      let remote = false;
       for (const [index, route] of routes.entries()) {
         this.addWatchFile(route.file);
         const ast = this.parse(transformed[index]);
-        let simple = true;
-        const fields: Record<string, string | boolean> = Object.create(null);
-        for (const statement of ast.body) {
-          if (statement.type === "ExportDefaultDeclaration") {
-            fields.default = true;
-            continue;
-          }
-          if (statement.type !== "ExportNamedDeclaration") continue;
-          if (statement.declaration?.type === "FunctionDeclaration") {
-            const name = statement.declaration.id?.name;
-            if (name) fields[name] = true;
-          }
-          for (const specifier of statement.specifiers) {
-            const name =
-              specifier.exported.type === "Identifier"
-                ? specifier.exported.name
-                : specifier.exported.value;
-            fields[name] = true;
-          }
-          if (statement.declaration?.type === "ClassDeclaration")
-            simple = false;
-          if (statement.declaration?.type !== "VariableDeclaration") continue;
-          for (const declaration of statement.declaration.declarations) {
-            if (declaration.id.type !== "Identifier") {
-              simple = false;
-              continue;
-            }
-            fields[declaration.id.name] = true;
-          }
-        }
+        const { simple, fields } = routeExports(ast);
         if (fields.id || fields.routePath)
           return this.error(
             `File routes derive identity and paths from filenames: remove id/routePath exports from ${route.file}. Use [.] for a literal dot.`,
@@ -346,12 +324,40 @@ export function lazyFiles(
           );
           continue;
         }
+        clientHandlers.push(
+          !simple || !!(fields.clientLoader || fields.clientAction),
+        );
+        if (
+          simple &&
+          fields.default &&
+          !fields.clientAction &&
+          !fields.meta &&
+          !fields.shouldRevalidate &&
+          !fields.ErrorBoundary
+        ) {
+          const handlers = [
+            fields.clientLoader && "serverLoader: remote",
+            remoteHandlers(fields),
+          ]
+            .filter(Boolean)
+            .join(", ");
+          const data = handlers && `, {${handlers}}`;
+          remote ||= !!handlers;
+          definitions.push(
+            `lazyPage(${JSON.stringify(route.path)}, ${importer}${data})`,
+          );
+          continue;
+        }
         definitions.push(
           `lazyRoute(${JSON.stringify(capabilities)}, ${importer})`,
         );
       }
       return {
         meta: {
+          smolterClientHandlers:
+            nested || !!discovery || clientHandlers.every(Boolean)
+              ? true
+              : clientHandlers.some(Boolean) && clientHandlers,
           // Withheld routes stay out of public deployment fingerprints.
           smolterRoutes: routes
             .filter((route) => !protectedFiles.has(route.file))
@@ -363,7 +369,8 @@ export function lazyFiles(
         code: [
           nested
             ? `export { createNestedRouter as createRouter, NestedRoutes as Routes } from "@kasperrt/smolter/${framework}/nested";`
-            : `import { lazyRoute } from "@kasperrt/smolter/${framework}/lazy-route"; export { createDataRouter as createRouter, Routes } from "@kasperrt/smolter/${framework}";`,
+            : `import { lazyPage, lazyRoute } from "@kasperrt/smolter/${framework}/lazy-route"; export { createDataRouter as createRouter, Routes } from "@kasperrt/smolter/${framework}";`,
+          remote ? remoteImport(framework, dataEndpoint) : "",
           building
             ? `import { routeDiscoveryClient } from "@kasperrt/smolter/${framework}/${nested ? "nested" : "discovery"}"; export const discover = routeDiscoveryClient(${JSON.stringify(buildPlaceholder)});`
             : "export const discover = undefined;",

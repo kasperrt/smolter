@@ -1,6 +1,6 @@
 import type { NavigationRouter } from "./navigation-router.ts";
 import { createStore } from "./store.ts";
-import type { Router, Snapshot } from "./types.ts";
+import type { Route, Router, Snapshot } from "./types.ts";
 import { routeTransition } from "./view-transition.ts";
 
 type CommitView = (update: () => void) => void;
@@ -11,6 +11,20 @@ interface Presentation {
   hold?: () => boolean;
 }
 const pending = new WeakMap<NavigationRouter, Presentation>();
+
+// Ordinary page updates should leave the application shell mounted. Only a
+// failure with no local boundary switches the root component.
+export function rootView(
+  snapshot: Snapshot,
+  routes: readonly Route[],
+  rootError?: boolean,
+) {
+  return snapshot.error &&
+    (rootError ||
+      !routes.find((item) => item.path === snapshot.path)?.ErrorBoundary)
+    ? "ErrorBoundary"
+    : "default";
+}
 
 // Optional deployment recovery delays only presentation of its current error.
 export function holdRouteError(router: NavigationRouter, hold: () => boolean) {

@@ -2,12 +2,17 @@
   "slug": "MountApplicationOptions",
   "title": "MountApplicationOptions",
   "kind": "Types",
-  "summary": "Configure hash history and deployment recovery before hydration.",
+  "summary": "Configure document hydration, hash history, deployment recovery and route discovery.",
   "sections": [
     {
       "title": "Fields",
       "body": "hash defaults to false. deployment accepts DeploymentOptions or null. Pass generated deployment metadata during mounting to recover a missing initial route chunk. The previous boolean hash argument remains supported.",
       "code": "await mountApplication(routes, root, { hash: false, deployment });"
+    },
+    {
+      "title": "Client-only rendering",
+      "body": "Hydration defaults to true. Set hydrate to false only when the document provides an empty #root and no server-rendered application. Smolter then skips #smolter-data and renders into #root. A direct literal option lets Vite remove unused hydration code. Keep the default for SSR and prerendered pages, including HTML from a separate server.",
+      "code": "import routes from \"virtual:smolter/routes\";\nimport { mountApplication } from \"@kasperrt/smolter/react/client\";\n\nawait mountApplication(routes, undefined, { hydrate: false });"
     },
     {
       "title": "Deferred timeout compatibility in 0.4.5",

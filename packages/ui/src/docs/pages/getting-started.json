@@ -12,7 +12,7 @@
     {
       "title": "Update an existing Vite app",
       "body": "Update the development server in the application that runs it. Smolter uses Vite as an optional peer. Deploy matching browser and server builds together for SSR.",
-      "code": "pnpm add @kasperrt/smolter@0.6.2\npnpm add -D vite@latest",
+      "code": "pnpm add @kasperrt/smolter@0.6.3\npnpm add -D vite@latest",
       "links": [
         {
           "href": "/docs/namespace",

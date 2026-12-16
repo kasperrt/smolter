@@ -157,7 +157,7 @@ export function useLoaderData<T = unknown>(): LoaderData<T> {
 
 /** Read the active branch's action result. */
 export function useActionData<T = unknown>(): ActionData<T> | undefined {
-  return useSnapshot("actionData") as ActionData<T> | undefined;
+  return useSnapshot((state) => state.actionData) as ActionData<T> | undefined;
 }
 
 /** Read a matched ancestor's loader value by its generated route ID. */

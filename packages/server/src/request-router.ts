@@ -6,7 +6,7 @@ import {
   type Router,
   type Snapshot,
 } from "@smolter/core";
-import { scopeRoutes } from "@smolter/core/match";
+import { scopeLoader, scopeRoutes } from "@smolter/core/match";
 import { createRouterEngine } from "@smolter/core/router";
 
 interface DocumentMatch {
@@ -20,9 +20,12 @@ export async function requestRouter(
   document?: DocumentMatch,
 ): Promise<Router> {
   const url = typeof input === "string" ? input : input.url;
-  const wrap = (handler?: DataFunction): DataFunction | undefined => {
+  const wrap = (
+    handler?: DataFunction,
+    reading = false,
+  ): DataFunction | undefined => {
     if (!handler || typeof input === "string") return handler;
-    return (args) => {
+    const bound: DataFunction = (args) => {
       const signal = AbortSignal.any([input.signal, args.signal]);
       const request = new Request(args.request, { signal });
       input.headers.forEach((value, name) => {
@@ -30,6 +33,8 @@ export async function requestRouter(
       });
       return handler({ ...args, request, signal });
     };
+    if (reading) scopeLoader(bound, { handler, input });
+    return bound;
   };
   // Share only the original route index. Bound handlers, signals and headers
   // belong to this request, including redirects, fetchers and later navigation.
@@ -43,7 +48,7 @@ export async function requestRouter(
       ...definition,
       clientLoader: undefined,
       clientAction: undefined,
-      loader: wrap(definition.loader),
+      loader: wrap(definition.loader, true),
       action: wrap(definition.action),
     };
     bound.set(route, module);

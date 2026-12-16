@@ -91,13 +91,13 @@ for (const { name, api, element: h, root: mount } of frameworks) {
     input.value = "user input";
     const navigation = router.navigate("/next");
     await new Promise(requestAnimationFrame);
-    if (name === "React") expect(rootRenders).toBe(initialRenders);
+    expect(rootRenders).toBe(initialRenders);
     pending.resolve("next");
     await navigation;
     await expect
       .poll(() => container.querySelector("#page")?.textContent)
       .toBe("next");
-    if (name === "React") expect(rootRenders).toBe(initialRenders);
+    expect(rootRenders).toBe(initialRenders);
     expect(container.querySelector("input")).toBe(input);
     expect(input.value).toBe("user input");
     rootStore.update("refreshed root");

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.3
+
+### Performance
+
+- Match small tables with a bounded pattern cache and a linear scan through 24 routes. Compare static paths directly and decode parameters only for successful candidates. Keep declaration order and live route edits.
+- Create loader requests and cancellation signals on demand. Preserve eager form serialization, request-specific headers and cancellation. Avoid rebuilding a second request for server loader reads.
+- Subscribe React and Preact links and data hooks to the values they use. Keep the application shell stable across page changes and retain cleanup of streamed Preact content.
+- Generate smaller page imports for flat file routes. Start a separate server read alongside the page download on navigation. Actions still wait for a successful import. Skip recursive deferred-value inspection on routes with only server handlers, including in mixed apps.
+- Omit unused root revalidation and count route files independently of colocated helpers. Use direct export bindings and share transport handlers in eager production builds. Deduplicate the example documentation catalogue.
+
+In [matched local benchmarks](https://github.com/kasperrt/smolter/blob/v0.6.3/packages/integration-tests/tests/reproductions/small-route-performance.md) with 5 to 20 routes, mixed navigation ran 1.39–1.52× faster and loaders reading only params ran 3.11–3.78× faster than in 0.6.2. Across 90 React and Preact builds, the median gzip entry savings were 8.2% for eager apps, 7.0% for split apps with default hydration and 21.2% for client-only apps. These figures exclude the framework and lazy chunks. General-purpose data exports grew 5.1% gzip.
+
+### Browser applications
+
+- Support `mountApplication(routes, root, { hydrate: false })` for client-only rendering into an empty `#root`. Existing mounts keep document hydration enabled.
+- Expose `lazyPage` and `PageModule` from the renderer’s `/lazy-route` entry and `requestRouteData` from `/client` for manual browser route tables.
+- Allow React in React production builds while keeping checks for accidental server imports and React code in Preact builds.
+
 ## 0.6.2
 
 ### Security

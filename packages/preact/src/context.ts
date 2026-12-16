@@ -37,19 +37,12 @@ export function useRouter<T extends NavigationRouter = NavigationRouter>(): T {
 
 export function useSnapshot(): Snapshot;
 
-export function useSnapshot<K extends keyof Snapshot>(key: K): Snapshot[K];
+export function useSnapshot<T>(select: (snapshot: Snapshot) => T): T;
 
-export function useSnapshot<K extends keyof Snapshot>(
-  key: K,
-  path: string | undefined,
-): Snapshot[K] | undefined;
-
-export function useSnapshot(key?: keyof Snapshot, path?: string) {
+export function useSnapshot<T>(select?: (snapshot: Snapshot) => T) {
   const router = useRouter();
-  const getSnapshot = () => {
-    const snapshot = router.getSnapshot();
-    if (path !== undefined && path !== snapshot.path) return undefined;
-    return key ? snapshot[key] : snapshot;
-  };
-  return useSyncExternalStore(router.subscribe, getSnapshot);
+  const getSnapshot = select
+    ? () => select(router.getSnapshot())
+    : router.getSnapshot;
+  return useSyncExternalStore<Snapshot | T>(router.subscribe, getSnapshot);
 }

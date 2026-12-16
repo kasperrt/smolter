@@ -1,4 +1,5 @@
 import { safeWrapAsync } from "@smolter/core";
+import { restoreError } from "@smolter/core/errors";
 import { namespace } from "@smolter/core/namespace";
 
 // Late stream failures have no matching server-rendered error content.
@@ -10,10 +11,6 @@ interface PendingValue {
   promise: Promise<unknown>;
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
-}
-
-interface ErrorMessage {
-  message?: unknown;
 }
 
 /** Window settlement queue under the default namespace. */
@@ -83,24 +80,9 @@ export function readHydration(json: string, timeout = 8_000) {
       });
       pending.set(id, { promise, resolve, reject });
     }
-    if (
-      tag === rejectedTag &&
-      field &&
-      typeof field === "object" &&
-      typeof (field as ErrorMessage).message === "string"
-    ) {
-      const failure = field as Record<string, unknown>;
-      const error = new Error(failure.message as string);
-      if (typeof failure.name === "string") error.name = failure.name;
-      if (typeof failure.status === "number")
-        Object.assign(error, {
-          status: failure.status,
-          ...(typeof failure.statusText === "string" && {
-            statusText: failure.statusText,
-          }),
-          ...(Object.hasOwn(failure, "data") && { data: failure.data }),
-        });
-      promise = Promise.reject(error);
+    if (tag === rejectedTag) {
+      const error = restoreError(field);
+      if (error) promise = Promise.reject(error);
     }
     if (!promise) return value;
     void safeWrapAsync(() => promise);

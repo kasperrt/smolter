@@ -1,4 +1,6 @@
+import { documentHydration } from "@smolter/core/capabilities";
 import { namespace } from "@smolter/core/namespace";
+import { rootView } from "@smolter/core/presentation";
 import { createStore } from "@smolter/core/store";
 import { Fragment } from "preact";
 import type { ReactNode } from "preact/compat";
@@ -38,7 +40,9 @@ export function Outlet({
   return createElement(
     OutletContext,
     { value: context ?? current },
-    application ? createElement(StreamOutlet, { children: content }) : content,
+    documentHydration && application && application.streaming !== false
+      ? createElement(StreamOutlet, { children: content })
+      : content,
   );
 }
 
@@ -108,20 +112,15 @@ export function RouterApplication({
     [props.rootStore, initialRoot],
   );
   const root = useSyncExternalStore(rootStore.subscribe, rootStore.getSnapshot);
-  // Streamed Suspense fallbacks need these ancestor updates for Preact cleanup.
-  const snapshot = useSyncExternalStore(
-    props.router.subscribe,
-    props.router.getSnapshot,
-  );
-  const Root =
+  // Only a streamed document needs ancestor updates for Preact's Suspense cleanup.
+  const getRoot = () =>
     props.rootModule?.[
-      snapshot.error &&
-      (props.rootError ||
-        !props.routes.find((item) => item.path === snapshot.path)
-          ?.ErrorBoundary)
-        ? "ErrorBoundary"
-        : "default"
+      rootView(props.router.getSnapshot(), props.routes, props.rootError)
     ] ?? Outlet;
+  const selected = useSyncExternalStore(props.router.subscribe, () =>
+    documentHydration && documentMode ? props.router.getSnapshot() : getRoot(),
+  );
+  const Root = typeof selected === "function" ? selected : getRoot();
   const Layout = props.rootModule?.Layout;
   const children = createElement(Root, null);
   return createElement(

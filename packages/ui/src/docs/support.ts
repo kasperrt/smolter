@@ -84,7 +84,8 @@ export function pageSupport(page: DocPage): Support[] {
           entry === "utils/assets",
       );
     const clientOnly =
-      entries.length > 0 && entries.every((entry) => entry.endsWith("/client"));
+      entries.length > 0 &&
+      entries.every((entry) => /\/(client|lazy-route)$/.test(entry));
     const nestedOnly =
       entries.length > 0 && entries.every((entry) => entry.endsWith("/nested"));
     const partialSSR = available && clientOnly;

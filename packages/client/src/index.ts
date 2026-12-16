@@ -36,30 +36,37 @@ export interface ServerHandlers {
   dataEndpoint?: string;
 }
 
+/** Read or submit a server route through the same-origin data transport. */
+export async function requestRouteData(
+  { request, signal }: DataArgs,
+  dataEndpoint?: string,
+): Promise<unknown> {
+  const url = new URL(request.url);
+  const response = await fetch(dataURL(url, dataEndpoint), {
+    method: request.method,
+    mode: "same-origin",
+    signal,
+    ...(request.method !== "GET" && { body: await request.formData() }),
+  });
+  const location = response.headers.get(`X-${namespace}-Redirect`);
+  if (location)
+    return new Response(null, {
+      status: 303,
+      headers: { Location: location },
+    });
+  const data = await response.json();
+  if (!response.ok) return new Error(data.error ?? "Route request failed");
+  return data;
+}
+
 /** Browser transport for server routes. File-router builds generate this call. */
 export function serverRoute<M extends RouteModule = RouteModule>(
   path: string,
   module: ClientRouteModule,
   handlers: ServerHandlers = { loader: true, action: true },
 ): Route<M> {
-  const remote = async ({ request, signal }: DataArgs) => {
-    const url = new URL(request.url);
-    const response = await fetch(dataURL(url, handlers.dataEndpoint), {
-      method: request.method,
-      mode: "same-origin",
-      signal,
-      ...(request.method !== "GET" && { body: await request.formData() }),
-    });
-    const location = response.headers.get(`X-${namespace}-Redirect`);
-    if (location)
-      return new Response(null, {
-        status: 303,
-        headers: { Location: location },
-      });
-    const data = await response.json();
-    if (!response.ok) return new Error(data.error ?? "Route request failed");
-    return data;
-  };
+  const endpoint = handlers.dataEndpoint;
+  const remote = (args: DataArgs) => requestRouteData(args, endpoint);
   return {
     ...module,
     path,

@@ -73,7 +73,16 @@ adding runtime abstractions just to share source code between frameworks.
 Run the following commands in an idle checkout with the pinned package manager.
 Use the same dependencies, Node version and hardware for both builds.
 
-- `pnpm benchmark` measures first and repeated lookups, navigation, data loading,
+- `pnpm benchmark --small` focuses on 5, 10, 16, 17 and 20 routes. It covers
+  mixed tables, encoded path parameters, navigation, loaders that access only
+  params or also read the Request, mutations, fetchers and server rendering.
+- `pnpm benchmark:vite --small` builds both adapters with the same counts.
+  For each of views, server handlers and a client loader, it measures a
+  single eager bundle plus split builds with default hydration and with
+  `hydrate: false`. It reports entry and combined JavaScript sizes.
+  Combined sizes compress the concatenated chunks once. Measure actual
+  transfer separately in the browser.
+- `pnpm benchmark` measures fresh-array and repeated lookups, navigation, data loading,
   request dispatch, SSR, nested setup and JSON processing in the compiled package.
 - `pnpm benchmark:vite` builds a temporary 256-route React app and measures the
   first virtual module, graph readiness, one file edit, the production build
@@ -84,10 +93,28 @@ Use the same dependencies, Node version and hardware for both builds.
   400,000-byte/s connection. Keep successful interaction, LCP, TTFB, document
   completion and DOMContentLoaded separate.
 
-Each script reports medians of seven samples. To compare another built checkout,
+Timings use medians of seven samples. To compare another built checkout,
 use `NODE_ENV=production node scripts/benchmark.ts /path/to/dist` and
 `node scripts/benchmark-vite.ts /path/to/dist`. Keep its dependencies installed.
-The browser suite runs against the local production example builds.
+Add `--small` to either command for the small fixtures. The browser suite runs
+against the local production example builds and a separate 20-route Vite app.
+The latter times a cold click with 80 ms each for a page chunk and its data
+response, then uses in-memory responses to time warm fetcher reads with and
+without JSON decoding. Both server-only and mixed tables run in Chromium.
+The tests also exercise route CSS, state preservation, form submission,
+revalidation, redirects and failures.
+
+```sh
+pnpm build
+SMOLTER_BENCHMARK=1 SMOLTER_BENCHMARK_DIST=/path/to/baseline/dist \
+  pnpm exec vitest run --config vitest.smoke.config.ts \
+  --reporter=verbose --silent=false small-production.test.ts
+```
+
+The optional comparison build uses Preact because 0.6.2 rejects React in a
+standalone React application build. Both renderers run against the current
+build. See the [measurement notes](packages/integration-tests/tests/reproductions/small-route-performance.md)
+for workload definitions, sample sizes and limitations.
 
 ## Security scans
 

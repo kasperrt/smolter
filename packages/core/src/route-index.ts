@@ -1,63 +1,47 @@
-import type { Match, Route } from "./types.ts";
+import type { Route } from "./types.ts";
 
 interface RouteIndex {
   paths: string[];
-  groups: Map<string, number[]>;
+  groups: Record<string, number[]>;
 }
 
-// Index definitions, never request URLs, parameters or handler results.
-const indexes = new WeakMap<readonly Route[], RouteIndex | null>();
-const depth = 8;
+// Shallow copies can share the index. Keep only patterns and positions, never
+// handler references or request values. Validate every potentially earlier path.
+const indexes = new WeakMap<Route, RouteIndex>();
 
 /** @smolter/route-index */
 export function indexedMatch(
   routes: readonly Route[],
   segments: string[],
-  test: (route: Route) => Match | undefined,
-): Match | undefined | false {
-  let index = indexes.get(routes);
-  // One-off tables, such as a single SSR request, need no index.
-  if (index === undefined) {
-    indexes.set(routes, null);
-    return false;
-  }
+  test: (route: Route) => boolean,
+): Route | undefined {
+  const head = routes[0];
+  let index = indexes.get(head);
   if (index?.paths.length !== routes.length) {
-    const groups = new Map<string, number[]>();
+    const groups: RouteIndex["groups"] = Object.create(null);
     const paths = routes.map(({ path }, i) => {
-      // Prefer a new literal, even if it follows one or more parameters.
-      // A fully dynamic pattern always belongs to the fallback group.
-      let key = "";
-      for (const part of path.split("/", depth)) {
-        if (!part || part[0] === ":" || part === "*") continue;
-        key = part;
-        if (!groups.has(key)) break;
-      }
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(i);
+      const key =
+        path
+          .split("/", 8)
+          .find(
+            (part) => part && part[0] !== ":" && part !== "*" && !groups[part],
+          ) ?? "";
+      (groups[key] ??= []).push(i);
       return path;
     });
     index = { paths, groups };
-    indexes.set(routes, index);
+    indexes.set(head, index);
   }
-  let first = routes.length - 1;
-  let match: Match | undefined;
-  // A less specific pattern can precede a more specific route.
-  for (const key of new Set(segments.slice(0, depth)).add("")) {
-    for (const i of index.groups.get(key) ?? []) {
-      if (i > first) break;
-      const candidate = test(routes[i]);
-      if (!candidate) continue;
-      first = i;
-      match = candidate;
-      break;
-    }
+  let first = routes.length;
+  for (const key of segments.slice(0, 8).concat("")) {
+    first =
+      index.groups[key]?.find((i) => i < first && test(routes[i])) ?? first;
   }
-  // Only paths up to the winner can change the result. Discovery can reorder
-  // the table and manual routes can be edited in place, even at the same length.
-  for (let i = 0; i <= first; i++) {
-    if (routes[i].path === index.paths[i]) continue;
-    indexes.set(routes, null);
-    return false;
+  const paths = index.paths;
+  for (let i = 0; i < first; i++) {
+    if (routes[i].path === paths[i]) continue;
+    indexes.delete(head);
+    return routes.find(test);
   }
-  return match;
+  return routes[first];
 }

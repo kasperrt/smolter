@@ -1,0 +1,28 @@
+{
+  "slug": "requestRouteData",
+  "title": "requestRouteData",
+  "summary": "Send a route read or form submission through Smolter’s same-origin browser transport.",
+  "kind": "API",
+  "sections": [
+    {
+      "title": "Parameters",
+      "body": "Pass the handler’s DataArgs. The helper uses the request URL, method, submitted form and cancellation signal. A GET keeps the pathname and query and appends the data suffix to the pathname.",
+      "code": "import { requestRouteData } from \"@kasperrt/smolter/react/client\";\nimport { lazyPage } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const tasks = lazyPage(\"/tasks\", () => import(\"./Tasks\"), {\n  loader: requestRouteData,\n  action: requestRouteData,\n});"
+    },
+    {
+      "title": "Server setup",
+      "body": "Match these operations with a server loader and action. File routing creates the proxies automatically. Only use the optional second argument for a matching application-scoped dataEndpoint on the server.",
+      "code": "import type { DataArgs } from \"@kasperrt/smolter/preact\";\nimport { requestRouteData } from \"@kasperrt/smolter/preact/client\";\n\nexport const load = (args: DataArgs) =>\n  requestRouteData(args, \"/app/api/route\");"
+    },
+    {
+      "title": "Result and failures",
+      "body": "A successful read returns decoded JSON. The redirect header produces a redirect Response. A failed HTTP result with a JSON error returns an Error. Network or decoding failures reject the promise. Mounted applications restore serialized route errors for error boundaries.",
+      "code": ""
+    },
+    {
+      "title": "Submissions",
+      "body": "Non-GET requests read the form body. Use serverRoute when a clientAction needs to read the request and also call serverAction. It arranges independent body reads. Never prefetch a mutation.",
+      "code": ""
+    }
+  ]
+}

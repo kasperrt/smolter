@@ -16,8 +16,8 @@ it("observes once and releases forwarded callback/object refs without late work"
     },
   );
   const element = {} as HTMLAnchorElement;
-  const notify = (visible: boolean) =>
-    callback(
+  const notify = (visible: boolean, observer = callback) =>
+    observer(
       [{ isIntersecting: visible } as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
@@ -27,6 +27,11 @@ it("observes once and releases forwarded callback/object refs without late work"
   ref(element);
   expect(forwarded.current).toBe(element);
   notify(false);
+  const previous = callback;
+  const replacement = {} as HTMLAnchorElement;
+  ref(replacement);
+  expect(forwarded.current).toBe(replacement);
+  notify(true, previous);
   expect(load).not.toHaveBeenCalled();
   notify(true);
   notify(true);

@@ -34,55 +34,62 @@ export function defineRoute<const M extends RouteModule>(
 
 // A cached scan avoids index construction on small tables. The Vite plugin
 // uses the same cutoff to omit the index when the table size is known.
-export const linearRouteLimit = 16;
+export const linearRouteLimit = 24;
 
-// Bound the parsed patterns retained across short-lived tables.
-const patterns = new Map<string, string[]>();
+function trim(path: string) {
+  return path.endsWith("/") ? path.slice(0, -1) : path;
+}
+
+const patterns = new Map<string, string[] | null>();
 
 /** Static segments, :params and a terminal * wildcard; first match wins. */
 export function matchRoutes(
   routes: readonly Route[],
   pathname: string,
 ): Match | undefined {
-  const path = pathname.replace(/\/$/, "");
-  const segments = path.split("/");
+  const target = trim(pathname);
+  let segments: string[];
+  let captured: string[] | null | undefined;
   function test(route: Route) {
-    let parts = patterns.get(route.path);
-    if (!parts) {
+    const path = trim(route.path);
+    let parts = patterns.get(path);
+    if (parts === undefined) {
       if (patterns.size === 256) patterns.clear();
-      parts = route.path.replace(/\/$/, "").split("/");
-      patterns.set(route.path, parts);
+      parts = /[:*]/.test(path) ? path.split("/") : null;
+      patterns.set(path, parts);
     }
-    if (parts.length !== segments.length && parts.at(-1) !== "*") return;
-    const params: Params = {};
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      const value = segments[i];
-      if (part === "*") {
-        params["*"] = segments.slice(i).join("/");
-        continue;
-      }
-      if (part[0] === ":" && value) {
-        params[part.slice(1)] = value.includes("%")
-          ? new URLSearchParams(
-              `=${value.replace(/[+&]/g, encodeURIComponent)}`,
-            ).get("")!
-          : value;
-        continue;
-      }
-      if (part !== value) return;
-    }
-    return { route, params };
+    if (parts) segments ??= target.split("/");
+    // Reject failed candidates before allocating params or decoding any
+    // leading parameters shared with the eventual match.
+    const matches = !parts
+      ? path === target
+      : (parts.length === segments.length || parts.at(-1) === "*") &&
+        parts.every(
+          (part, i) =>
+            part === segments[i] ||
+            part === "*" ||
+            (part.startsWith(":") && segments[i]),
+        );
+    if (matches) captured = parts;
+    return matches;
   }
-  const result =
-    indexedMatch &&
-    routes.length > linearRouteLimit &&
-    indexedMatch(routes, segments, test);
-  if (result !== false) return result;
-  for (const route of routes) {
-    const match = test(route);
-    if (match) return match;
-  }
+  const route =
+    routes.length > linearRouteLimit && indexedMatch
+      ? indexedMatch(routes, (segments = target.split("/")), test)
+      : routes.find(test);
+  if (!route) return;
+  const params: Params = {};
+  captured?.forEach((part, i) => {
+    if (part === "*") params["*"] = segments.slice(i).join("/");
+    if (!part.startsWith(":")) return;
+    const value = segments[i];
+    params[part.slice(1)] = value.includes("%")
+      ? new URLSearchParams(
+          `=${value.replace(/[+&]/g, encodeURIComponent)}`,
+        ).get("")!
+      : value;
+  });
+  return { route, params };
 }
 
 // Static segments outrank the end of a pattern, then parameters, then splats.
@@ -94,8 +101,8 @@ function segmentRank(part: string | undefined): number {
 
 /** Order route patterns so more specific patterns match first. */
 export function compareRoutePaths(left: string, right: string): number {
-  const a = left.replace(/\/$/, "").split("/");
-  const b = right.replace(/\/$/, "").split("/");
+  const a = trim(left).split("/");
+  const b = trim(right).split("/");
   for (let index = 0; index < Math.max(a.length, b.length); index++) {
     const difference = segmentRank(b[index]) - segmentRank(a[index]);
     if (difference) return difference;
@@ -103,24 +110,68 @@ export function compareRoutePaths(left: string, right: string): number {
   return 0;
 }
 
+// The server exposes bound handlers for direct calls through router.routes.
+// Inside the router we can construct the scoped GET once, without cloning a
+// second Request. Browser bundles never register any scoped loaders.
+interface ScopedLoader {
+  handler: DataFunction;
+  input: Request;
+}
+
+let loaders: WeakMap<DataFunction, ScopedLoader> | undefined;
+export function scopeLoader(bound: DataFunction, scope: ScopedLoader) {
+  (loaders ??= new WeakMap()).set(bound, scope);
+}
+
 // Page, fetcher and speculative reads share the same request contract.
 export function callRoute(
   match: Match,
   url: URL,
-  signal: AbortSignal,
+  getSignal: () => AbortSignal,
   reason: DataArgs["reason"],
   body?: FormData,
-  method = "POST",
+  method?: string,
 ): unknown {
-  const fn =
-    match.route[body ? "clientAction" : "clientLoader"] ||
-    match.route[body ? "action" : "loader"];
+  const { route, params } = match;
+  const fn = body
+    ? (route.clientAction ?? route.action)
+    : (route.clientLoader ?? route.loader);
   if (!fn) return body && Error("No action");
-  return (fn as DataFunction)({
+  // A params-only loader never needs a Fetch request. Capture the URL now,
+  // and keep FormData serialization and credential validation eager.
+  const href = url.href;
+  const scope = loaders && !body ? loaders.get(fn as DataFunction) : undefined;
+  const headers = scope ? new Headers(scope.input.headers) : undefined;
+  const parent = scope
+    ? AbortSignal.any([scope.input.signal, getSignal()])
+    : undefined;
+  const makeRequest = () =>
+    new Request(href, {
+      signal: parent ?? getSignal(),
+      method: body && method,
+      body,
+      ...(headers && { headers }),
+    });
+  let request =
+    body || url.username || url.password ? makeRequest() : undefined;
+  let signal = parent;
+  return (scope?.handler ?? (fn as DataFunction))({
     reason,
-    ...(nestedCapability && { revalidation: nestedCapability.get(signal) }),
-    request: new Request(url, { signal, method: body && method, body }),
-    params: match.params,
-    signal,
+    ...(nestedCapability && {
+      revalidation: nestedCapability.get(getSignal()),
+    }),
+    get request() {
+      return (request ??= makeRequest());
+    },
+    set request(value: Request) {
+      request = value;
+    },
+    params,
+    get signal() {
+      return (signal ??= getSignal());
+    },
+    set signal(value: AbortSignal) {
+      signal = value;
+    },
   });
 }

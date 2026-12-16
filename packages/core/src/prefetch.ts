@@ -1,7 +1,6 @@
 import { safeWrapAsync } from "./errors.ts";
 import { callRoute, matchRoutes } from "./match.ts";
 import type { Result, Route } from "./types.ts";
-import { internalURL } from "./url.ts";
 
 const MAX_ENTRIES = 16;
 const MAX_AGE = 30_000;
@@ -17,7 +16,7 @@ interface Entry {
  */
 export function dataPrefetch(
   routes: readonly Route[],
-  current: () => string,
+  resolve: (href: string) => URL | undefined,
   lookup = matchRoutes,
 ): DataPrefetch {
   const entries = new Map<string, Entry>();
@@ -34,7 +33,7 @@ export function dataPrefetch(
     clear,
     load(href: string): Promise<Result> {
       if (mutations) return Promise.resolve({});
-      const url = internalURL(current(), href);
+      const url = resolve(href);
       const match = url && lookup(routes, url.pathname);
       if (!match || !url) return Promise.resolve({});
       const key = keyFor(url);
@@ -53,7 +52,7 @@ export function dataPrefetch(
           const finish = async () => {
             const result = await safeWrapAsync(() => {
               if (!signal.aborted)
-                return callRoute(match, url, signal, "prefetch");
+                return callRoute(match, url, () => signal, "prefetch");
             });
             signal.removeEventListener("abort", cancel);
             resolve(result);
@@ -69,7 +68,8 @@ export function dataPrefetch(
       entries.set(key, entry);
       return entry.result;
     },
-    async navigate(url, signal, load) {
+    navigate(url, getSignal, load) {
+      if (!entries.size) return load();
       const key = keyFor(url);
       const entry = entries.get(key);
       if (!entry) return load();
@@ -77,17 +77,20 @@ export function dataPrefetch(
         remove(key);
         return load();
       }
-      const result = await entry.result;
-      if (signal.aborted) return;
-      // Membership is the invalidation token; consume without another await.
-      if (entries.get(key) === entry) {
-        entries.delete(key);
-        signal.addEventListener("abort", () => entry.controller.abort(), {
-          once: true,
-        });
-        return result.data;
-      }
-      return load();
+      return (async () => {
+        const result = await entry.result;
+        const signal = getSignal();
+        if (signal.aborted) return;
+        // Membership is the invalidation token; consume without another await.
+        if (entries.get(key) === entry) {
+          entries.delete(key);
+          signal.addEventListener("abort", () => entry.controller.abort(), {
+            once: true,
+          });
+          return result.data;
+        }
+        return load();
+      })();
     },
     async submit(work) {
       mutations++;
@@ -104,6 +107,10 @@ export function dataPrefetch(
 interface DataPrefetch {
   clear: () => void;
   load: (href: string) => Promise<Result>;
-  navigate: (url: URL, signal: AbortSignal, load: () => unknown) => unknown;
+  navigate: (
+    url: URL,
+    getSignal: () => AbortSignal,
+    load: () => unknown,
+  ) => unknown;
   submit: (work: () => Promise<Result>) => Promise<Result>;
 }

@@ -1,8 +1,7 @@
 /** Resolve an internal URL; external links remain the browser's responsibility. */
 export function internalURL(base: string, href = base): URL | undefined {
-  if (!URL.canParse(href, base)) return;
-  const url = new URL(href, base);
-  if (sameOrigin(url, new URL(base))) return url;
+  const url = URL.parse(href, base);
+  if (url && sameOrigin(url, new URL(base))) return url;
 }
 
 export function sameOrigin(left: URL, right: URL) {

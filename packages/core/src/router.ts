@@ -3,6 +3,7 @@ import {
   nestedCapability,
   resolveBranchURL,
 } from "./branch.ts";
+import { browserHistory, documentHydration } from "./capabilities.ts";
 import { attachDiscovery } from "./discovery-support.ts";
 import { safeWrapAsync } from "./errors.ts";
 import { callRoute, matchRoutes } from "./match.ts";
@@ -18,7 +19,7 @@ import type {
   Snapshot,
   SubmitOptions,
 } from "./types.ts";
-import { internalURL } from "./url.ts";
+import { sameOrigin } from "./url.ts";
 
 type ChannelSnapshot = Partial<Snapshot> & Pick<Snapshot, "state">;
 
@@ -48,22 +49,30 @@ export function createRouterEngine(
   options: RouterOptions,
   lookup: typeof matchRoutes,
 ): Router {
-  const browser = options.browser && typeof window !== "undefined";
-  const hydrated = options.hydrationData?.state === "idle";
+  const browser =
+    browserHistory && options.browser && typeof window !== "undefined";
+  const hydration = documentHydration ? options.hydrationData : undefined;
+  const hydrated = hydration?.state === "idle";
+  const origin = new URL(
+    hydration?.url ?? options.url ?? (browser ? location.href : "/"),
+    "http://localhost",
+  );
   const initial: Snapshot = {
     loaded: hydrated,
-    ...(options.hydrationData ?? {
-      url: new URL(
-        options.url ?? (browser ? location.href : "/"),
-        "http://localhost",
-      ).href,
+    ...(hydration ?? {
+      url: origin.href,
       params: {},
       state: "idle",
     }),
   };
+  const currentURL = () => main.getSnapshot().url;
+  const resolve = (href: string) => {
+    const url = URL.parse(href, currentURL());
+    if (url && sameOrigin(url, origin)) return url;
+  };
   const prefetched =
     typeof dataPrefetch === "function"
-      ? dataPrefetch(routes, () => main.getSnapshot().url, lookup)
+      ? dataPrefetch(routes, resolve, lookup)
       : undefined;
   // Discovery code arrives with the discover option and adds authorized routes to
   // this router's array. Vite builds without routeDiscovery fold this to undefined.
@@ -83,7 +92,7 @@ export function createRouterEngine(
     targets?: readonly string[],
     exclude?: RevalidationTask,
   ) => {
-    const url = new URL(main.getSnapshot().url);
+    const url = new URL(currentURL());
     const args = {
       ...details,
       ...(nestedCapability && { targets }),
@@ -103,7 +112,26 @@ export function createRouterEngine(
     let snapshot = initial;
     let loadedURL: string | undefined;
     let submission: FormData | undefined;
+    // The active reader owns the channel. Only a consumer that reads
+    // request or signal needs an AbortController.
+    let active: (() => AbortSignal) | undefined;
     let controller: AbortController | undefined;
+    function replace(next?: () => AbortSignal) {
+      const previous = controller;
+      controller = undefined;
+      active = next;
+      previous?.abort();
+    }
+    function begin() {
+      let signal: AbortSignal | undefined;
+      const read = () =>
+        (signal ??=
+          active === read
+            ? (controller = new AbortController()).signal
+            : AbortSignal.abort());
+      replace(read);
+      return read;
+    }
     const listeners = new Set<() => void>();
     const emit = (state: Snapshot["state"], next?: Partial<Snapshot>) => {
       snapshot = {
@@ -124,22 +152,22 @@ export function createRouterEngine(
       navigation?: boolean,
       redirects = 10,
     ): Promise<Result> => {
-      controller?.abort();
-      controller = new AbortController();
-      const { signal } = controller;
+      const signal = begin();
+      // Aborting a loader can synchronously start a newer navigation.
+      if (signal !== active) return {};
       if (nestedCapability && operation.revalidation)
-        nestedCapability.set(signal, operation.revalidation);
+        nestedCapability.set(signal(), operation.revalidation);
       const { method = "POST" } = operation;
       revalidators.add(task);
       submission = body;
       const previous = snapshot;
-      const url = internalURL(main.getSnapshot().url, href);
+      const url = resolve(href);
       if (nestedCapability && url)
         resolveBranchURL(url, (options as NestedRouterOptions).basename);
       if (url && discovery?.needs(url)) {
         emit(body ? "submitting" : "loading");
         await discovery.load(url, navigation === true);
-        if (signal.aborted) return {};
+        if (signal !== active) return {};
       }
       const match = url && lookup(routes, url.pathname);
       const commit = () => {
@@ -153,8 +181,7 @@ export function createRouterEngine(
             url,
           );
         const sameRoute = snapshot.path === match?.route.path;
-        snapshot = {
-          ...snapshot,
+        return {
           url: url.href,
           path: match?.route.path,
           params: match?.params ?? {},
@@ -162,8 +189,8 @@ export function createRouterEngine(
           ...(!sameRoute && { data: undefined, loaded: false }),
         };
       };
-      if (!body) commit();
       emit(body ? "submitting" : "loading", {
+        ...(!body && commit()),
         error: undefined,
         ...(nestedCapability && body && { formData: body }),
       });
@@ -176,7 +203,7 @@ export function createRouterEngine(
           previous.path === match.route.path &&
           // A hash-only change keeps the loaded page data.
           ((url.href !== previous.url &&
-            url.href === new URL(url.hash, previous.url).href) ||
+            url.href.split("#", 1)[0] === previous.url!.split("#", 1)[0]) ||
             match.route.shouldRevalidate?.({
               url,
               currentUrl: new URL(previous.url!),
@@ -211,7 +238,7 @@ export function createRouterEngine(
           return prefetched!.navigate(url, signal, load);
         return load();
       });
-      if (signal.aborted) return result;
+      if (signal !== active) return result;
       const redirectTo =
         result.data instanceof Response && result.data.headers.get("Location");
       if (redirectTo && !redirects) result.error = Error("Redirect loop");
@@ -219,17 +246,17 @@ export function createRouterEngine(
       const mutation = body && !result.error;
       if (!redirect) {
         if (!body && !result.error) loadedURL = url!.href;
-        if (mutation) commit();
         emit(mutation ? "loading" : "idle", {
+          loaded: body ? snapshot.loaded : !result.error,
+          ...(mutation && commit()),
           [body && !local ? "actionData" : "data"]: result.data,
           error: result.error,
-          loaded: body ? snapshot.loaded : !result.error,
         });
       }
       if (redirect || mutation) {
         const { error } = await safeWrapAsync(async () => {
           if (redirect) {
-            if (signal.aborted) return;
+            if (signal !== active) return;
             await main.load(
               new URL(redirectTo, url!).href,
               undefined,
@@ -250,14 +277,14 @@ export function createRouterEngine(
           if (redirect) return refresh("action", details, undefined, main);
           return router.revalidate("action", details);
         });
-        if (!signal.aborted) {
+        if (signal === active) {
           submission = undefined;
           emit("idle");
         }
         if (error) throw error.cause ?? error;
         return result;
       }
-      if (!signal.aborted) submission = undefined;
+      if (signal === active) submission = undefined;
       return result;
     };
     const task = {
@@ -266,7 +293,7 @@ export function createRouterEngine(
         targets?: readonly string[],
       ) => {
         if (local && (!loadedURL || submission)) return;
-        const url = new URL(local ? loadedURL! : main.getSnapshot().url);
+        const url = new URL(local ? loadedURL! : currentURL());
         const route = lookup(routes, url.pathname)?.route;
         // Targets are strings, so an absent route ID cannot match one.
         if (
@@ -306,7 +333,7 @@ export function createRouterEngine(
           : run(href, body, options);
       },
       dispose() {
-        controller?.abort();
+        replace();
         listeners.clear();
         revalidators.delete(task);
       },
@@ -321,12 +348,12 @@ export function createRouterEngine(
     ...main,
     routes,
     start() {
-      if (!started++ && browser) addEventListener("popstate", pop);
+      if (browser && !started++) addEventListener("popstate", pop);
       // A changed snapshot means a page operation has already started.
       if (!hydrated && main.getSnapshot() === initial)
         void main.load(initial.url);
       return () => {
-        if (!--started && browser) removeEventListener("popstate", pop);
+        if (browser && !--started) removeEventListener("popstate", pop);
       };
     },
     async navigate(url, operation) {

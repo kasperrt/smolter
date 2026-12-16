@@ -9,6 +9,7 @@ import {
   prepareApplication,
 } from "@smolter/client/mount";
 import { type Router, safeWrapAsync } from "@smolter/core";
+import { documentHydration } from "@smolter/core/capabilities";
 import { namespace } from "@smolter/core/namespace";
 import { hydrate, render } from "preact";
 import { flushSync } from "preact/compat";
@@ -41,7 +42,7 @@ export async function mountApplication(
     rootStore,
     rootError: hydration?.rootError,
   };
-  if (hydration) {
+  if (documentHydration && hydration) {
     // Explicitly unmanaged head nodes must not participate in positional hydration.
     const preserved = Array.from(
       document.querySelectorAll(
@@ -64,6 +65,10 @@ export async function mountApplication(
     return router;
   }
   const target = document.getElementById("root");
-  if (target) render(createElement(RouterApplication, props), target);
+  if (target)
+    render(
+      createElement(RouterApplication, { ...props, streaming: false }),
+      target,
+    );
   return router;
 }

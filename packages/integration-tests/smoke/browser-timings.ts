@@ -1,5 +1,101 @@
-import type { Browser } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
+import type { Router } from "@smolter/core";
 import { expect } from "vitest";
+
+interface BenchmarkWindow extends Window {
+  app?: Router;
+}
+
+interface ListItem {
+  id: number;
+  title: string;
+  category: { name: string };
+}
+
+interface ListResponse {
+  rows: ListItem[];
+}
+
+// Installed before each cold visit. Timing begins at the real link click and
+// ends when its loader value is in the DOM, before the next paint.
+export function measureFirstRead() {
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (
+        !(event.target instanceof HTMLAnchorElement) ||
+        event.target.textContent !== "Read"
+      )
+        return;
+      performance.mark("read-start");
+      const observer = new MutationObserver(() => {
+        if (document.querySelector("output")?.textContent !== "Original")
+          return;
+        performance.measure("read", "read-start");
+        observer.disconnect();
+      });
+      observer.observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    },
+    { capture: true },
+  );
+}
+
+// The production entry and route chunks are already loaded. Measure only
+// fetcher work here. No network or rendering is included in either column.
+export async function transportTimings(page: Page, name: string) {
+  const timings = await page.evaluate(async () => {
+    const router = (window as BenchmarkWindow).app;
+    if (!router) throw Error("Missing benchmark router");
+    const fetcher = router.createFetcher();
+    const original = window.fetch;
+    const results: Record<string, number> = {};
+    for (const count of [1, 100, 1000, 5000]) {
+      const payload = {
+        rows: Array.from({ length: count }, (_, id) => ({
+          id,
+          title: `Product ${id}`,
+          category: { name: "Books" },
+        })),
+      };
+      const text = JSON.stringify(payload);
+      const decoded = new Response();
+      decoded.json = async () => payload;
+      for (const parse of [false, true]) {
+        window.fetch = async () => (parse ? new Response(text) : decoded);
+        const batch = async (n: number) => {
+          const start = performance.now();
+          for (let i = 0; i < n; i++) {
+            const result = await fetcher.load(`/item/${i % 10}?page=${i}`);
+            const data = result.data as ListResponse | undefined;
+            if (data?.rows.at(-1)?.id !== count - 1)
+              throw Error("Incorrect loader result");
+          }
+          return performance.now() - start;
+        };
+        await batch(8);
+        let n = 4;
+        while ((await batch(n)) < 16) n *= 2;
+        const samples: number[] = [];
+        for (let i = 0; i < 7; i++) samples.push((1000 * (await batch(n))) / n);
+        results[
+          `${count} ${count === 1 ? "row" : "rows"} ${parse ? "with Response.json()" : "already decoded"}`
+        ] = Number(samples.sort((a, b) => a - b)[3].toFixed(2));
+      }
+    }
+    window.fetch = original;
+    fetcher.dispose();
+    return results;
+  });
+  console.info(
+    name,
+    "20 routes, simulated fetcher, median microseconds per read",
+    timings,
+  );
+}
 
 // Keep the same throttling profile for both production builds. A new context
 // per visit keeps cached scripts, cookies and prior mutations out of the sample.

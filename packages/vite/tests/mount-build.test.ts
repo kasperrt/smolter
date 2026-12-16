@@ -40,11 +40,50 @@ it.for(["react", "preact"] as const)(
       [", globalThis.options", true, true],
       [", {...globalThis.options}", true, true],
       [", { hash: true, deployment: globalThis.deployment }", true, true],
+      [", { hydrate: false }", false, false],
+      [", { hydrate: false, ...globalThis.options }", true, true],
       ["explicit", false, true],
+      ["client", false, false],
+      ["colocated", false, false],
       ["large", false, false],
     ];
     for (const [options, hash, recovery] of cases) {
       const explicit = options === "explicit";
+      const clientOnly = options === ", { hydrate: false }";
+      const rootModule = explicit
+        ? "{loaderPath:'/root'}"
+        : clientOnly
+          ? "undefined"
+          : "{}";
+      const clientHandler = options === "client";
+      const colocated = options === "colocated";
+      if (colocated) {
+        const folder = join(root, "src/routes/settings");
+        await mkdir(folder);
+        await writeFile(
+          join(folder, "route.ts"),
+          'export default function Settings() {return "Settings"}',
+        );
+        await Promise.all(
+          Array.from({ length: linearRouteLimit }, (_, i) =>
+            writeFile(
+              join(folder, `helper-${i}.ts`),
+              "export const label = 'helper';",
+            ),
+          ),
+        );
+      }
+      const profile = join(root, "src/routes/profile.ts");
+      if (clientHandler) {
+        await writeFile(
+          join(root, "src/client.ts"),
+          'export const load = () => ({ later: Promise.resolve("hello") })',
+        );
+        await writeFile(
+          profile,
+          'export { load as clientLoader } from "../client.ts"; export default function Profile() {return "Profile"}',
+        );
+      }
       const large = options === "large";
       if (large)
         await Promise.all(
@@ -59,7 +98,7 @@ it.for(["react", "preact"] as const)(
         entry,
         `import routes from "virtual:smolter/routes";
         import { mountApplication as start } from "${client}";
-        start(routes, {}${explicit || large ? "" : options});
+        start(routes, ${rootModule}${explicit || large || clientHandler || colocated ? "" : options});
         ${explicit ? `import { watchDeployment } from "${client}"; console.log(watchDeployment);` : ""}`,
       );
       const result = await build({
@@ -94,9 +133,22 @@ it.for(["react", "preact"] as const)(
         modules.some((id) => id.endsWith(`/${file}.js`));
       expect(retained("hash-history"), options).toBe(hash);
       expect(retained("deployment-check"), options).toBe(recovery);
+      expect(retained("root-data"), options).toBe(explicit);
+      expect(retained("hydration"), options).toBe(!clientOnly);
+      expect(retained("resolve"), options).toBe(
+        clientHandler || options.includes("globalThis.options"),
+      );
+      if (clientHandler) await rm(profile);
       expect(retained("route-index"), options).toBe(large);
       expect(retained("discovery-support"), options).toBe(false);
       expect(retained("view-transition"), options).toBe(false);
+      if (clientOnly) {
+        const code = chunks.map((chunk) => chunk.code).join("\n");
+        expect(code).not.toContain("createTreeWalker");
+        expect(code).not.toContain("hydrateRoot");
+        expect(code).not.toContain("same-origin");
+        expect(gzipSync(code, { level: 9 }).length).toBeLessThan(5600);
+      }
       if (!options) {
         const code = chunks.map((chunk) => chunk.code).join("\n");
         console.info(

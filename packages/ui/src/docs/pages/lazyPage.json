@@ -1,0 +1,33 @@
+{
+  "slug": "lazyPage",
+  "title": "lazyPage",
+  "summary": "Load a page component on demand and optionally supply data handlers alongside it.",
+  "kind": "API",
+  "sections": [
+    {
+      "title": "When to use it",
+      "body": "Use lazyPage for a component with an optional viewTransition. File routing selects it automatically for eligible pages. React and Preact provide the same API in their respective /lazy-route entries.",
+      "code": "import { lazyPage } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const about = lazyPage(\"/about\", () => import(\"./About\"));"
+    },
+    {
+      "title": "Handlers",
+      "body": "Pass a loader or action as the third argument when data comes from outside the page module. For server routes, import requestRouteData from the matching /client entry and configure a corresponding server handler.",
+      "code": "import { requestRouteData } from \"@kasperrt/smolter/preact/client\";\nimport { lazyPage } from \"@kasperrt/smolter/preact/lazy-route\";\n\nexport const item = lazyPage(\"/items/:id\", () => import(\"./Item\"), {\n  loader: requestRouteData,\n});"
+    },
+    {
+      "title": "Let a client loader choose",
+      "body": "If the page exports clientLoader, supply serverLoader instead of loader. The router waits for the import and passes a serverLoader() callback to the client loader. A client cache hit can skip that request. The server endpoint must exist if the callback runs.",
+      "code": "import { requestRouteData } from \"@kasperrt/smolter/react/client\";\nimport { lazyPage } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const products = lazyPage(\"/products\", () => import(\"./Products\"), {\n  serverLoader: requestRouteData,\n});"
+    },
+    {
+      "title": "Loading and cancellation",
+      "body": "The first navigation can run a separate loader while the page module downloads. The route waits for both results. Actions always wait for a successful import and a cancellation check. Preloading the module alone never calls either handler. A failed import can be retried.",
+      "code": ""
+    },
+    {
+      "title": "Choosing a module",
+      "body": "Use lazyRoute for module-defined clientAction, meta, shouldRevalidate or ErrorBoundary exports. Keep server code outside browser imports. Use the server route table when rendering a document.",
+      "code": ""
+    }
+  ]
+}

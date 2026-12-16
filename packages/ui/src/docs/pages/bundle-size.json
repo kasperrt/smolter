@@ -16,8 +16,18 @@
     },
     {
       "title": "Production builds",
-      "body": "The Vite plugins can omit hash history and deployment recovery when you call mountApplication with default options. Dynamic options keep both features available. Small, statically known route tables can omit the route index. Reusable router exports retain the index for large tables. Reuse the same array for repeated lookups. Only route definitions are indexed, so different requests never share parameters or loader results.",
+      "body": "Direct mountApplication calls let Vite omit unused hash history, deployment recovery and root revalidation. Dynamic options keep support for features they may enable. Statically known small tables can omit the route index. Reusable exports support larger tables. A bounded cache stores route patterns. Each lookup still reads current definitions and creates fresh params.",
       "code": ""
+    },
+    {
+      "title": "Five to twenty routes",
+      "body": "Use applicationPlugins with split routes and pass the generated array directly to mountApplication. In a fixed flat table, server-only handlers skip the recursive search for deferred values in JSON. Client loaders keep their deferred support. For an empty #root, a literal hydrate option can also remove document hydration. Keep hydration enabled for server-rendered and prerendered HTML.",
+      "code": "import routes from \"virtual:smolter/routes\";\nimport { mountApplication } from \"@kasperrt/smolter/react/client\";\n\nawait mountApplication(routes, undefined, { hydrate: false });"
+    },
+    {
+      "title": "Measure a small app",
+      "body": "The small fixtures compare React and Preact with 5, 10, 16, 17 and 20 routes. Each includes a link and an outlet or Routes component. The Vite report measures a single eager bundle and two split builds. It separates the entry from combined JavaScript chunks, with the renderer external. Actual transfer also depends on caching, compression and which routes the browser visits.",
+      "code": "pnpm benchmark --small\npnpm benchmark:vite --small"
     },
     {
       "title": "Measured tiers",

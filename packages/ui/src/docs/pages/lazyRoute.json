@@ -1,0 +1,28 @@
+{
+  "slug": "lazyRoute",
+  "title": "lazyRoute",
+  "summary": "Create a browser route that imports its view and browser handlers on demand.",
+  "kind": "API",
+  "sections": [
+    {
+      "title": "Parameters",
+      "body": "Provide a path and a function that dynamically imports a browser-safe module. File routing generates these definitions from the route files. The React and Preact entries accept the same options.",
+      "code": "import { lazyRoute } from \"@kasperrt/smolter/preact/lazy-route\";\n\nexport const settings = lazyRoute(\n  { path: \"/settings\", ErrorBoundary: true },\n  () => import(\"./Settings\"),\n);"
+    },
+    {
+      "title": "Data handlers",
+      "body": "Set loader and action to expose the corresponding server operations. A module’s clientLoader can call serverLoader. To expose a clientAction, set clientAction to true. The matching server handler needs to exist before calling serverAction.",
+      "code": "import { lazyRoute } from \"@kasperrt/smolter/react/lazy-route\";\n\nexport const invoice = lazyRoute(\n  { path: \"/invoices/:id\", loader: true, action: true, clientAction: true },\n  () => import(\"./Invoice.client\"),\n);"
+    },
+    {
+      "title": "Optional exports",
+      "body": "Declare meta, shouldRevalidate and ErrorBoundary when the module supplies them. Until the module loads, metadata is empty and the revalidation policy allows a refresh.",
+      "code": ""
+    },
+    {
+      "title": "Result",
+      "body": "The returned LazyAppRoute reuses a pending import on preload and navigation. Failed imports can be retried. Keep server implementations in the server route table. Use lazyPage for component-only imports.",
+      "code": ""
+    }
+  ]
+}
